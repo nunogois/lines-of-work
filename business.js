@@ -197,46 +197,60 @@ function employees() {
       })
   })
 }
+function productStatus(p) {
+  if (p.outage) return 'Offline · Restore to resume'
+  if (p.age < 3) return 'Sell in ' + (3 - p.age) + (p.age === 2 ? ' release' : ' releases')
+  if (primeSale(p)) {
+    if (cycle(p) === 5) {
+      const next = { ...p }
+      advanceProduct(next)
+      return 'Last premium offer · Next sale ' + money(salePrice(s, next))
+    }
+    return 'Premium offer · ' + (5 - cycle(p)) + ' more ' + (cycle(p) === 4 ? 'release' : 'releases')
+  }
+  if (rent(p) < 0) return 'Losing money'
+  if (p.updates === 3 && p.users <= Math.ceil(peakUsers(p) / 2)) return 'Loyal audience'
+  return rent(p) ? 'Losing users' : 'No profit'
+}
+const netLabel = n => (n < 0 ? '−' : '') + money(Math.abs(n)) + ' / min'
 function portfolio() {
-  const recurring = perMinute(s),
-    costs = s.products.reduce((n, p) => n + maintenance(p), 0)
+  const net = portfolioNet(s)
+  const costs = s.products.reduce((n, p) => n + maintenance(p), 0)
+  const expanded = $('lab').querySelector('details')?.open
   $('lab').innerHTML =
-    pair('<h2>Portfolio</h2>', money(recurring) + ' / min') +
+    pair('<h2>Portfolio</h2>', netLabel(perMinute(s))) +
     (s.products.length
-      ? '<details><summary>Income breakdown</summary>' +
-        pair('Subscriptions', money(recurring + costs) + '/min') +
+      ? (net < 0 ? '<small class="orange">Shortfall ' + netLabel(-net) + ' · Savings safe</small>' : '') +
+        '<details' + (expanded ? ' open' : '') + '><summary>Income and sale timing</summary>' +
+        pair('Subscriptions', money(net + costs) + '/min') +
         pair('Maintenance', '−' + money(costs) + '/min', 'orange') +
-        '<p>Maintenance costs 30% per app, rounded down. Income continues for two hours away. Sell after three new releases.</p></details>'
+        '<p>New contracts grow your audience by 4% for three releases. Sell at releases 3–5 for an extra 5¢ per user. Buyers pay 10¢ plus 2¢ per best star up to 5★.</p>' +
+        '<p>From release 6, each new contract costs an app 20% of its users. Three growth upgrades protect half its peak audience. Beat its record on a clean replay to bring back lost users and reopen premium offers on a declining online app.</p>' +
+        '<p>Maintenance costs 30% of peak subscriptions, rounded down per app. Losses only offset other apps. Offline apps pause. Earn for two hours away without aging your apps.</p></details>'
       : '<p>No products yet. Keep the rights to a project to add it here.</p>') +
-    s.products
+    s.products.slice().reverse()
+      .sort((a, b) => Number(rent(b) < 0) - Number(rent(a) < 0))
       .map((p) => {
-        const j = jobs[p.id],
-          status = p.outage ? 'Offline' : money(rent(p)) + ' / min'
+        const income = rent(p)
+        const status = productStatus(p)
+        const growth = grownUsers(p) > Math.ceil(p.users * 1.7)
+          ? 'Win back ' + short(grownUsers(p) - p.users)
+          : 'Grow 70%'
         return (
-          '<div class="product"><div><b>' +
-          projectIcons[p.id] +
-          j.name +
-          '</b><small>' +
-          fmt(p.users) +
-          ' users · ' +
-          status +
+          '<div class="product"><div><b>' + projectIcons[p.id] + jobs[p.id].name +
+          '</b><small>' + fmt(p.users) + ' users · ' + netLabel(income) +
+          '</small><small class="' + (primeSale(p) ? 'mint' : income <= 0 ? 'orange' : '') + '">' +
+          status + '</small><small>' + bestRating(s, p.id) + '★ · ' +
+          (p.updates === 3 ? 'Loyalty unlocked' : 'Growth ' + p.updates + '/3') +
           '</small></div><div class="actions">' +
-          ((p.outage || p.updates < 3) && s.cash >= upkeep(p)
-            ? btn(
-                'update' + p.id,
-                (p.outage ? 'Restore' : 'Grow 70%') + ' · ' + money(upkeep(p)),
-                '',
-                s.cash < upkeep(p),
-              )
+          (p.outage || p.updates < 3
+            ? btn('update' + p.id, (p.outage ? 'Restore' : growth) + ' · ' + money(upkeep(p)),
+                '', s.cash < upkeep(p))
             : '') +
-          (p.age >= 3
-            ? btn('sell' + p.id, 'Sell · ' + money(Math.round(p.users * 0.25)))
-            : '') +
+          (p.age >= 3 ? btn('sell' + p.id, 'Sell · ' + money(salePrice(s, p))) : '') +
           '</div></div>'
         )
-      })
-      .reverse()
-      .join('')
+      }).join('')
   s.products.forEach((p) => {
     if ($('update' + p.id))
       on('update' + p.id, () => {
@@ -257,7 +271,13 @@ function portfolio() {
       on('sell' + p.id, () =>
         confirmChoice(
           'Sell ' + jobs[p.id].name + '?',
-          'The buyer gets all future revenue. Selling this product also removes it from your independent portfolio.',
+          'Receive ' + money(salePrice(s, p)) + (primeSale(p) ? ' including the premium' : '') +
+          '. Portfolio income goes from ' + netLabel(perMinute(s)) + ' to ' +
+          netLabel(Math.max(0, portfolioNet(s) - rent(p))) +
+          '. You keep your stars. The buyer takes over all income and costs.' +
+          (s.products.length === 3 ? ' You need three apps for independence.' : '') +
+          (stackBonus({ ...s, products: s.products.filter(q => q !== p) }) < stackBonus(s)
+            ? ' This lowers your Full stack bonus.' : ''),
           'Sell',
           () => {
             if (!productAction(s, p.id, 'sell')) return
@@ -266,7 +286,7 @@ function portfolio() {
             corner(
               'actionFeedback',
               jobs[p.id].name + ' sold',
-              '+' + money(Math.round(p.users * 0.25)),
+              '+' + money(salePrice(s, p)),
             )
           },
         ),
@@ -322,75 +342,89 @@ function perks() {
     }),
   )
 }
+const headlineTitles = [
+  'Service outage',
+  'Front page feature',
+  'Rush order',
+  'Developer conference',
+]
+function headlineMessage(offer) {
+  const takeCash = () => ['Take ' + money(offer.cash) + ' now', ['Paid immediately']]
+  switch (offer.type) {
+    case 0:
+      return {
+        copy: jobs[offer.product.id].name + ' is down. The first complaint came from the person who told us nobody uses it. Both fixes get it online now.',
+        choices: [
+          ['Use backup', ['Free', 'Lose ' + fmt(offer.lostUsers) + ' users']],
+          ['Full restore', ['Pay ' + money(offer.restoreCost), 'Keep every user']],
+        ],
+      }
+    case 1:
+      return {
+        copy: 'A newsletter wants to feature ' + jobs[offer.product.id].name + '. They offer cash or new users. Mum forwarded it to us before we’d agreed.',
+        choices: [
+          ['Grow the audience', [
+            '+' + fmt(offer.users) + ' users',
+            '+' + money(offer.income) + ' / min from subscriptions',
+          ]],
+          takeCash(),
+        ],
+      }
+    case 3:
+      return {
+        copy: 'A conference sponsor offered us a workshop seat or cash. We get the tote bag either way.',
+        choices: [
+          ['Train ' + offer.trainee.name, [
+            'Permanent +30% base skill',
+            money(offer.courseCost) + ' course covered',
+          ]],
+          takeCash(),
+        ],
+      }
+    default:
+      return {
+        copy: '“We need it today. We can pay now, or more when you deliver. Please ignore the part of the email below where I said next month.”',
+        choices: [
+          ['Earn ' + money(offer.bonus) + ' on shipment', ['Paid with your next delivery']],
+          takeCash(),
+        ],
+      }
+  }
+}
 function news() {
-  const e = s.headline
+  const pending = headlineOffer(s)
   $('news').replaceChildren()
-  if (!e) return
-  const cash = money(Math.round(fee(s.job) * 0.1))
-  const [title, copy, first, second] = [
-    [
-      'Service outage',
-      e.app != null
-        ? jobs[e.app].name +
-          ' is offline. Use the backup and lose 20% of users, or pay for a full restore in Portfolio.'
-        : '',
-      'Use backup',
-      'Handle later',
-    ],
-    [
-      'Front page feature',
-      'A newsletter wants to feature your newest product. Take the sponsor fee or double its audience.',
-      s.products.length ? 'Double users' : null,
-      'Take ' + cash,
-    ],
-    [
-      'Rush order',
-      'A client wants exclusivity. Take a premium on the next delivery or cash now.',
-      '+20% fee',
-      'Take ' + cash,
-    ],
-    [
-      'Developer conference',
-      'A sponsor has a training seat available. Send a developer or take the stipend.',
-      s.crew.some((c) => !c.training) ? 'Free training' : null,
-      'Take ' + cash,
-    ],
-  ][e.type]
-  $('news').innerHTML = btn('headline', title + ' ↗')
+  if (!pending) return
+  $('news').innerHTML = btn('headline', headlineTitles[pending.type] + ' ↗')
   on('headline', () => {
+    const offer = headlineOffer(s)
+    if (!offer) return
+    const title = headlineTitles[offer.type]
+    const { copy, choices } = headlineMessage(offer)
+    const ids = ['eventA', 'eventB']
+    const cannotRestore = offer.type === 0 && s.cash < offer.restoreCost
+    if (cannotRestore) choices[1][1].push('Insufficient cash')
     show(
-      '<div class="row briefHead"><h2>' +
-        title +
-        '</h2>' +
+      '<div class="row briefHead"><h2>' + title + '</h2>' +
         btn('laterNews', 'Close', 'secondary') +
-        '</div><p class="briefPrompt">' +
-        copy +
+        '</div><p class="briefPrompt">' + copy +
         '</p><div class="briefChoices">' +
-        (first ? briefChoice('eventA', first) : '') +
-        briefChoice('eventB', second) +
+        choices.map(([label, effects], i) =>
+          briefChoice(ids[i], label, effects, '', i === 1 && cannotRestore),
+        ).join('') +
         '</div>',
       true,
     )
     on('laterNews', closeModal)
-    for (const id of ['eventA', 'eventB'])
-      if ($(id))
-        on(id, () => {
-          letter(
-            'event' + s.job,
-            title,
-            copy + ' You chose ' + (id === 'eventA' ? first : second) + '.',
-            true,
-          )
-          respond(s, id === 'eventA')
-          commitChange()
-          corner(
-            'actionFeedback',
-            title,
-            e.type === 0 && id === 'eventB'
-              ? 'Restore the product from Portfolio'
-              : id === 'eventA' ? first : second,
-          )
-        })
+    choices.forEach(([label, effects], i) =>
+      on(ids[i], () => {
+        if (!respond(s, i === 0)) return
+        letter('event' + s.job, title, copy + ' You chose ' + label + '. ' +
+          effects.join(' · '), true)
+        commitChange()
+        corner('actionFeedback', title, label)
+      }),
+    )
   })
 }
 function scoreHtml(card) {
@@ -406,7 +440,7 @@ function scoreHtml(card) {
     card.parts.map(([label, n, max]) => pair(label, n + ' / ' + max)).join('') +
     '<details><summary>How you scored</summary>' +
     pair('Cash', dollars(card.cash)) +
-    pair('Last five new invoices × 5', dollars(card.contracts)) +
+    pair('Last five new invoices × ' + (card.reputation == null ? '5' : card.reputation.toFixed(2) + '★'), dollars(card.contracts)) +
     pair('One hour of licenses', dollars(card.licenses)) +
     pair('Staff value', dollars(card.team)) +
     (card.base != null ? pair('Adjusted value', dollars(card.base)) : '') +
@@ -417,7 +451,7 @@ function scoreHtml(card) {
       (card.reach > 1 ? pair('Operating value', dollars(card.operatingValue)) +
         pair('Market reach', '×' + fmt(card.reach), 'mint') +
         '<p>Each new contract expands your market. Buyers multiply your operating value by your reach.</p>' : '') +
-      '<p>Cash and assets have diminishing returns. Faster delivery per new contract raises your pace bonus. Planning and team work count, including work done while away.</p>' : '') +
+      '<p>Your average best rating multiplies the last five new invoices. Cash and assets have diminishing returns. Your pace bonus tops out at an average of 24 seconds per new contract. Planning and team work count, including work done while away.</p>' : '') +
     card.parts
       .map(([label, , , weight]) => pair(label, weight + '%'))
       .join('') +
@@ -433,7 +467,7 @@ const stories = {
     'Sell the studio',
     'Acquired',
     'The offer reflects market reach, assets, completion and delivery speed. You can return and finish the main story.',
-    'You sold the code, the brand and the office chairs. You kept the rubber duck.',
+    'You sold the studio. The buyer sent a courier for the office chairs. The duck is in your coat pocket, facing forward so it can see.',
   ],
   replaced: [
     'Hand over the code',
@@ -451,7 +485,7 @@ const stories = {
     'Accept the CEO role',
     'Corporate Overlord',
     'Take the corner office and sign the order to replace your staff with automation.',
-    'You sign the last layoff notice. Your calendar clears for the first time in years. A meeting appears. “Quick question,” from the board. HR is optional.',
+    'You sign the last layoff notice. Your calendar clears. A minute later the printer jams. For the first time in your career you know exactly whose job that is.',
   ],
   singularity: [
     'Transfer control to AI',
@@ -524,7 +558,7 @@ const branches = [
     ['Negotiation', '+18% base fee'],
     ['Retainers', '+50% base fee on repeats'],
     ['Licensing', '+75% income when you keep rights'],
-    ['Rush orders', '2.5× client bonuses · Only +10% bug risk per rush'],
+    ['Rush orders', '2× client bonuses · Only +10% bug risk per rush'],
   ],
   [
     'Management',
@@ -655,8 +689,8 @@ function synergyMail() {
 function mailroom() {
   letter(
     'welcome',
-    'HR · We found a keyboard',
-    'According to the elders, people used to write code by hand. Type or tap the keyboard to try it. Once the code is done, keep typing to fix bugs or hit Ship to get paid. We pay by the line. Give those braces some room.',
+    'HR · Your first day',
+    'Type or tap the keyboard to write code. When the lines are done, keep typing to fix bugs or choose Ship to get paid. Your first client is the café downstairs. They’ve been spelling sandwich wrong since 1998. Be gentle.',
   )
   if (s.job >= 1)
     letter(
@@ -668,25 +702,31 @@ function mailroom() {
     letter(
       'skills',
       'HR · Professional development',
-      'Choose a skill in Specializations. Move points freely between jobs. This counts as our entire mentoring program.',
+      'Spend your points in Specializations. You can move them for free between jobs. If anyone asks, we spent the afternoon going over this together.',
     )
   if (s.job >= 3)
     letter(
       'rights',
       'Legal · Please read the fine print',
-      'Keep rights when shipping a new contract to trade 25% of your pay for ongoing subscriptions. Portfolio tracks income and maintenance. Our lawyer also recommends fixing the bugs.',
+      'Keep rights when shipping a new contract to trade 25% of your pay for ongoing subscriptions. Watch Portfolio for premium offers after three new releases. Grow an app three times to keep loyal users when interest fades. The lawyer billed us for reading this to you.',
     )
+  if (s.products.some(primeSale))
+    letter('firstBuyer', 'Portfolio · Your first premium offer',
+      'A buyer wants the app, the logo and the domain name with the typo. Check Portfolio. Sell during releases 3–5 for an extra 5¢ per user, or keep the income. After that, users start leaving but the hosting bill stays put.')
+  if (s.products.some(p => rent(p) < 0))
+    letter('firstLoss', 'Portfolio · An app is losing money',
+      'We rented a stadium. Both fans are sitting together. Losses eat into other subscriptions, but your savings are safe. Sell the app, grow it, or beat its best rating on a bug-free replay to get the crowd back.')
   if (s.job >= 40)
     letter(
       'maintenance',
       'IT · A bot for the backlog',
-      'Maintenance bot is available in Upgrades. It revisits older projects for stars while you work. No invoices, no meetings. Check its timer in Studio.',
+      'Maintenance bot is available in Upgrades. It revisits older projects for stars while you work. Check its timer in Studio. It just finished a job we’ve been meaning to get to since Tuesday. Three Tuesdays ago.',
     )
   if (s.up[7] && (s.up[4] || s.up[3]))
     letter(
       'servers',
       'IT · The build queue is clear',
-      'Five seconds after you stop typing, build servers give the team the spare capacity. Each level adds 5% automatic output. Your coffee break is now infrastructure.',
+      'Build servers speed up typing and automatic work. Levels 1–5 add 12% of base output each. Later levels add 24% each. The office kettle and the servers now take turns.',
     )
   if (s.up[4])
     letter(
@@ -716,23 +756,23 @@ function mailroom() {
     letter(
       'beta',
       'Release · Meet your beta testers',
-      'We put the new version behind a feature flag. People immediately found it. Ship a bug-free repeat that matches or beats your best for a 1 in 3 chance at another star. After two misses the next one is guaranteed. Only projects you ship count. Rank limits still apply.',
+      'Our first volunteer found a bug while trying to leave the test group. Ship a bug-free repeat that matches or beats your best for a 1 in 3 chance at another star. After two misses the next one is guaranteed. Only projects you ship count. Rank limits still apply.',
     )
   for (const r of s.history)
     if (r.okr) {
       const quote = [
-        'Your café menu is still our most visited site. The owner wants to know how to change the soup.',
+        'The study timer works. A student finished a whole essay in the ten minutes before the deadline. We’ve been asked to add a second, earlier deadline.',
         'Your social network just hit 1,000 users. We checked. It’s 12 people trying to remember how they signed up.',
-        'The new formatter puts each argument on a separate line. Best quarter we’ve ever had.',
+        'Grocery Express delivered a single banana in a bag marked “Heavy. Lift with a partner.” The customer sent a photo of his wife helping.',
         'City Hall has gone paperless. Please print this email and bring it to the ceremony.',
-        'The meeting summarizer has saved us 400 hours. We’ve booked a day to discuss what to do with them.',
+        'The support bot got its first thank-you. It replied “You’re welcome,” which reopened the ticket. They’ve been at it all afternoon.',
         'Good news. We sold our first subscription to ourselves. Bad news. Nobody here can find Cancel.',
         'The physics engine is ready. A tester put a bucket on a chair and left the solar system. Keep that build.',
-        'Your game has 40 hours of content. We timed it on a train with intermittent Wi-Fi.',
-        'We can read the café menu from orbit. Still Thursday’s soup.',
-        'The city runs on your code. We’ve moved your laptop off the windowsill.',
-        'The Mars crew found the instructions for changing the soup. They were in the README.',
-        'We’ve reached 100% planetary coverage. Please select your country from the dropdown.',
+        'A passenger played an entire game on train Wi-Fi. The train was parked outside the station for two hours, but we’re counting it.',
+        'Our satellite spotted rain over the café. The owner put the chairs inside. That’s the first time he’s listened to anyone about those chairs.',
+        'All the traffic lights turned green for the mayor. He was on foot. He’d like to cross now.',
+        'The census found one more person on Mars than we sent. We’ve updated the population and sent a very small spacesuit.',
+        'Earth is safe. The café has one last request. Could we make the soup change automatically on Thursdays?',
       ][Math.floor(r.job / 8)]
       letter(
         'bonus' + r.job,
@@ -824,59 +864,500 @@ function corner(id, label, subject, action) {
   setTimeout(() => card.remove(), 3600)
 }
 
-const reviews = [
+// One complaint and one compliment per contract in campaign order.
+const customerVoices = [
+  // Café Menu Page
   [
-    'I clicked Save. It saved the error message. I suppose that is technically correct.',
-    'Step 4 says to repeat steps 2 through 4. It’s getting late.',
-    'My password needs a special character. Does the little spinning wheel count?',
-    'I have a workaround. It involves a spreadsheet and the person you replaced.',
-    'I found a shortcut to the desktop. Apparently every button does it.',
-    'Your documentation is excellent. Where do I download the version it’s for?',
-    'I clicked Undo twice and now I work here.',
-    'The loading bar hit 100%. We took a photo before it started again.',
-    'I sent a screenshot to support. They sent it back with a red circle around the problem.',
-    'Please add a confirmation dialog before asking me to confirm another dialog.',
+    "The menu still says soup of the day. Which day? I’ve seen that soup graduate.",
+    "I changed the soup myself. I’ve waited six years to tell the lentils they’re off.",
   ],
+  // Cat Shelter Gallery
   [
-    'It worked on the first try. I had already booked a meeting, so we used it to talk about lunch.',
-    'I finished before the coffee was ready. Now I have to look busy until five.',
-    'Our printer has been silent all morning. I think it knows.',
-    'We deleted the spreadsheet. Even the one called FINAL_final_USE_THIS_ONE.',
-    'I used it without calling my nephew. He asked me to thank you personally.',
-    'The button did exactly what it said. Please pass my compliments to whoever won that argument.',
-    'We cancelled the onboarding webinar. People kept finishing before the presenter joined.',
-    'It remembered my settings. I have worked here six years and my manager still calls me Greg.',
-    'Whoever wrote “this takes about a minute” in the guide, thank you. I used to restart it after thirty seconds.',
-    'The new guy got it running on his own. We’ve put his laptop somewhere safe.',
+    "I filtered for kittens. Bert is seventeen and has a pension.",
+    "The new photos worked. Bert got adopted. He’s already changed the locks.",
   ],
-]
-// One local voice per sentiment per chapter. Fall back to the general pool
-// once the player has heard it, without scheduling any extra mail.
-const localReviews = [
-  ['I asked my son to fix it. He says he goes to school with you.', 'My dad put a shortcut to it on his desktop. He moved the recycling bin to make room.'],
-  ['The name field won’t accept my surname. I’ve had it longer than you’ve had the company.', 'It works on the computer under the till. The man who installed it retired in 2006.'],
-  ['I invited a colleague and now she owns the company. How do I undo that?', 'I managed to cancel my free trial. I might actually sign up.'],
-  ['I turned the music off. Now I can hear how hard my laptop is trying.', 'I bought this for my kid. He can have a go when I’m finished.'],
-  ['We tried switching it off and on again. Sorry about Belgium.', 'The night shift asked us to leave it alone. That’s as close as they get to applause.'],
-  ['We’ve been locked out since the update. The reset code went to a phone on Earth.', 'My daughter called from Mars. For the first time we talked over each other. Thank you.'],
+  // Pizza Order Form
+  [
+    "I picked half mushrooms. You sent half a mushroom. Lovely knife work, though.",
+    "It remembered my usual. Even the part I normally have to whisper about pineapple.",
+  ],
+  // Salon Booking Form
+  [
+    "It let me book a haircut with someone on maternity leave. Her baby declined.",
+    "I booked a trim without a phone call. You’ve just won every shy person in town.",
+  ],
+  // Pub Quiz Widget
+  [
+    "It marked my own surname wrong. I’m the answer to question six.",
+    "You settled a pub argument in seconds. We had to start another one.",
+  ],
+  // Lost & Found Board
+  [
+    "I can’t claim my lost phone. You’ve texted it a code.",
+    "Found my keys. The photo of the tiny embarrassing keyring really helped.",
+  ],
+  // Pixel Pet
+  [
+    "The feed button does nothing. Greg has started looking at me like food.",
+    "It reminds me to feed Greg. My actual cat has learned the sound.",
+  ],
+  // Study Timer
+  [
+    "The alarm was too quiet. I woke up with an entire chapter printed on my cheek.",
+    "I finally studied for twenty minutes straight. The timer even caught me trying to count lunch.",
+  ],
+  // Weather Widget
+  [
+    "I need a rain warning before the rain. My socks have already told me.",
+    "That rain alert saved my washing. My neighbor’s jeans are still out there learning a lesson.",
+  ],
+  // Meme Generator
+  [
+    "It crops the punchline off every picture. Why did the chicken",
+    "I made a meme on my first try. My daughter asked me to stop. Perfect.",
+  ],
+  // Recipe Roulette
+  [
+    "I picked “under ten minutes.” Step one is soak overnight.",
+    "It found dinner in my fridge. I’d looked in there four times and found only light.",
+  ],
+  // Retro Guestbook
+  [
+    "I hit Submit once. Now I’m wishing them a happy anniversary every six seconds.",
+    "Gran left her first message online. All capitals, full stop after every word. Beautiful.",
+  ],
+  // Playlist Shuffler
+  [
+    "Shuffle played the same song four times. Even the singer sounds tired.",
+    "No repeats all evening. I’d forgotten I owned music by other people.",
+  ],
+  // Pocket Arcade
+  [
+    "It lost my high score. My brother saw it and has already denied everything.",
+    "It saved my high score. My brother has requested an independent inquiry.",
+  ],
+  // Homework Bot
+  [
+    "It gave me the answer without the steps. My teacher has some questions for both of us.",
+    "The steps finally made fractions click. I’m giving you five halves out of five.",
+  ],
+  // Campus Social Network
+  [
+    "The privacy settings are impossible. My professor liked my post about skipping class.",
+    "I found my entire study group. We’ve finally agreed on a font.",
+  ],
+  // Coffee Loyalty App
+  [
+    "My free coffee disappeared at checkout. I drank nine coffees for this. I can hear colors.",
+    "My tenth coffee was actually free. I checked the receipt twice at incredible speed.",
+  ],
+  // Shift Planner
+  [
+    "It scheduled me to open two shops at once. Do I get both salaries?",
+    "I swapped Saturday in two taps. Didn’t have to invent a sick uncle this time.",
+  ],
+  // Table Booker
+  [
+    "It booked us a table for two at separate tables. We’re on good terms, actually.",
+    "It remembered our window seat. My husband had a lovely anniversary watching them park.",
+  ],
+  // Invoice Generator
+  [
+    "It sent a payment reminder to me. I’m the one waiting for the money.",
+    "The polite reminder got me paid. Please never show the client my first draft.",
+  ],
+  // Shopfront
+  [
+    "The basket keeps emptying itself. I appreciate the financial advice, but I need socks.",
+    "Checkout took ten seconds. Just enough time to stop thinking responsibly.",
+  ],
+  // Bike Rental
+  [
+    "The ride won’t end. I’ve been paying for a bicycle to sit down all afternoon.",
+    "The directions took me straight to a free dock. I normally have to follow someone home.",
+  ],
+  // Library Kiosk
+  [
+    "It charged me a late fee while the book was inside the return slot. Let it out.",
+    "I renewed a book from bed. Another three weeks to admire the cover.",
+  ],
+  // Grocery Express
+  [
+    "I said no substitutions. I now have a birthday candle in a potato.",
+    "The substitution suggestions saved dinner. Whoever paired the missing wine with a bigger wine deserves a raise.",
+  ],
+  // Parking Meter
+  [
+    "The meter logged me out halfway through paying. The warden stayed logged in.",
+    "The expiry alert gave me time to move the car. Even the warden looked impressed.",
+  ],
+  // Pet Hotel
+  [
+    "I booked one room for two dogs. The receipt says one dog for two nights. They’re both coming.",
+    "The daily photo arrived right on time. Our anxious little dog is apparently running the place.",
+  ],
+  // Restaurant POS
+  [
+    "It divided the bill evenly. I had water. Brian had a lobster.",
+    "We each paid for what we ate. Brian has finally met the price of lobster.",
+  ],
+  // Event Ticketing
+  [
+    "I lost my seats while picking traffic lights in nine little photos.",
+    "I got seats together. Last year we had to wave across the stadium.",
+  ],
+  // Courier Tracker
+  [
+    "It says “handed to resident.” That’s a photo of a hedge.",
+    "The delivery map was spot on. I had time to put trousers on. Thank you from both of us.",
+  ],
+  // Local Marketplace
+  [
+    "I set the distance to five miles. Is the sofa coming by sea?",
+    "I sold the exercise bike in an hour. First time it’s moved in years.",
+  ],
+  // Transit Pass
+  [
+    "It charged me twice for the same bus. Do I own the upstairs now?",
+    "My transfer worked. One fare, two buses, zero arguments in front of strangers.",
+  ],
+  // City Services
+  [
+    "I need a photo to report the broken streetlight. It’s dark. Enjoy the black rectangle.",
+    "They fixed the pothole I reported. I’d already given it a name.",
+  ],
+  // Team Chat
+  [
+    "Mute still lets every reply through. There are 86 of them. The original message was “thanks.”",
+    "Mute works. I assume somebody has picked a lunch place by now.",
+  ],
+  // Kanban Cloud
+  [
+    "I moved a task to Done and it came back. That’s my manager’s job.",
+    "Dragging a card to Done feels so good I’ve started finishing things.",
+  ],
+  // Meeting Summarizer
+  [
+    "The summary lists me as a volunteer. I was saying “you’re on mute.”",
+    "It caught the one decision in a ninety-minute call. Impressive detective work.",
+  ],
+  // Passwordless Login
+  [
+    "My sign-in link expired while I was waiting for my sign-in link.",
+    "One click and I’m in. I can finally retire the little book marked Definitely Not Passwords.",
+  ],
+  // Cloud Drive
+  [
+    "The upload failed at 99%. I had time to grow a beard getting there.",
+    "It resumed at 99%. I could kiss whoever decided we’d already done enough.",
+  ],
+  // Billing Dashboard
+  [
+    "It includes unpaid invoices in cash available. My landlord has rejected the screenshot.",
+    "I can see exactly who hasn’t paid. Morning, Brian.",
+  ],
+  // A/B Test Lab
+  [
+    "I keep getting both versions of the checkout. I dislike them equally.",
+    "The test settled our button argument. Nobody had guessed people would prefer words.",
+  ],
+  // Support Bot
+  [
+    "It asked if its answer helped. I said no. It said “Fantastic!”",
+    "It found my refund in seconds and let me leave without rating the conversation. Five stars.",
+  ],
+  // Recruiting Portal
+  [
+    "It made me type my whole CV under the CV I just uploaded.",
+    "It filled in my work history from my CV. For once the computer applied itself.",
+  ],
+  // Log Explorer
+  [
+    "Searching for yesterday’s error gives me today’s error about the search.",
+    "Found the exact second everything broke. Two seconds after I said “Should be fine.”",
+  ],
+  // Spreadsheet Engine
+  [
+    "It changed my product code to a date. We don’t stock the third of April.",
+    "The totals match the bank. Finance has asked everyone to back away slowly.",
+  ],
+  // Data Warehouse
+  [
+    "The import duplicated every customer. Marketing has already announced record growth.",
+    "It spotted our duplicate customers. We can stop sending one dentist 43 birthday cards.",
+  ],
+  // Ad Exchange
+  [
+    "I bought a mattress yesterday. Please stop showing me mattresses. How many beds do you think I have?",
+    "It stopped the ads when we hit our budget. Our last system treated that number as a dare.",
+  ],
+  // Video Conference
+  [
+    "I clicked Leave and rejoined with my microphone on. Please let me leave the country too.",
+    "The mute indicator is enormous. You’ve saved my job and possibly my marriage.",
+  ],
+  // Enterprise Suite
+  [
+    "I changed our logo and another company got it. They’ve asked for the matching mugs.",
+    "One sign-in for all our tools. I’ve recovered the first half hour of every Monday.",
+  ],
+  // SaaS for SaaS
+  [
+    "I cancelled one subscription and it cancelled the tool we use to cancel subscriptions.",
+    "It found three tools we pay for to find unused tools. Paid for itself.",
+  ],
+  // Dungeon Crawler
+  [
+    "The key is behind the locked door. I’ve had a lot of time to get to know the door.",
+    "The secret passage was right under my nose. I felt like a genius for finding it after only two hours.",
+  ],
+  // Kart Racing
+  [
+    "My kart gets slower when I turn the graphics up. I’ve lost a race to a parked tire.",
+    "Split screen works perfectly. My sister beat me fair and square. Please delete this message.",
+  ],
+  // Cozy Farm
+  [
+    "My crops died while the game was updating. The update added a nicer fence.",
+    "My carrots grew while I was at work. Finally, a second job that respects my time.",
+  ],
+  // Orbital Sandbox
+  [
+    "I loaded my save and the Moon fell off. I’d just put that there.",
+    "My tiny moon stayed in orbit overnight. I sent my mother a picture.",
+  ],
+  // Tactics Arena
+  [
+    "The preview said I could reach the flag. My knight stopped one square short to admire it.",
+    "The move preview let me win with one chicken left. I’ve promoted her.",
+  ],
+  // Rhythm Studio
+  [
+    "The beat is late in my headphones. I have enough trouble being on time by myself.",
+    "The timing adjustment worked. I’m still terrible, but now it’s accurate.",
+  ],
+  // City Builder
+  [
+    "Nobody will use my new bridge. They’d rather sit in traffic and look at it.",
+    "The new bus route cleared the traffic. I have become unbearable at town meetings.",
+  ],
+  // Physics Engine
+  [
+    "A ball fell through the floor. It’s still falling. I can hear it.",
+    "I stacked 300 chairs and the tower stood up. Then I added a goat. Perfect.",
+  ],
+  // Dragon Simulator
+  [
+    "Every dragon turned pink when I painted mine. My brother is furious.",
+    "My dragon remembers me. It burnt down everyone else’s house.",
+  ],
+  // Open World RPG
+  [
+    "The town appeared after I rode through it. I owe a baker a new wall.",
+    "I rode across the whole map without a loading screen. The horse got tired first.",
+  ],
+  // Mod Marketplace
+  [
+    "It installed the fog before the sky. I’ve paid for a very expensive gray rectangle.",
+    "It sorted the add-ons for me. My medieval village finally has working streetlights and a bus.",
+  ],
+  // Esports League
+  [
+    "The scoreboard counted the replay as another goal. We lost during the highlights.",
+    "It fixed the score before Dad finished typing his complaint. That’s fast.",
+  ],
+  // Battle Royale
+  [
+    "I got eliminated by someone who only appeared at my funeral.",
+    "I could hear footsteps behind me. For once I turned around in time.",
+  ],
+  // VR Theme Park
+  [
+    "The ride froze at the top. I took the headset off and apologized to the carpet.",
+    "The ride was so smooth I finished lunch afterward. That’s a first.",
+  ],
+  // Galactic MMO
+  [
+    "The game froze when everyone showed up for my wedding. I’m still at the altar.",
+    "The whole guild fit in one room without lag. We got a wedding photo with everyone blinking.",
+  ],
+  // Cloud Gaming Platform
+  [
+    "The jump happened after I landed in the hole. Very cinematic. Unplayable.",
+    "I pressed jump and cleared the gap. On hotel Wi-Fi. What did you do?",
+  ],
+  // Fleet Dispatch
+  [
+    "You sent two vans for one parcel. Both drivers are waiting for the other to leave.",
+    "The route change saved us an hour. Dave got home while his kids were still awake.",
+  ],
+  // Robot Warehouse
+  [
+    "Two robots have spent lunch politely letting each other go first. We need the boxes.",
+    "The robots sorted the whole order before my tea cooled. I gave them the afternoon off in my head.",
+  ],
+  // Railway Grid
+  [
+    "The departure board said “on time” until the train became yesterday’s train.",
+    "The platform alert saved me a sprint. So did everyone standing between me and the stairs.",
+  ],
+  // Port Logistics
+  [
+    "It booked three ships into one berth. I can confirm they don’t stack.",
+    "The loading plan worked. The captain had to find something else to shout about.",
+  ],
+  // Ocean Mapping
+  [
+    "I need the depth units on the chart. The bottom of the boat has a very strong preference.",
+    "The new depth warnings saved our propeller. I’m naming the next boat after you.",
+  ],
+  // Flight Scheduler
+  [
+    "The itinerary gives me six minutes to change airports. Are wings included?",
+    "It caught a missed connection before I booked. My suitcase and I spent the holiday together.",
+  ],
+  // Smart Power Grid
+  [
+    "The outage alert arrived when the power came back. I’d pieced it together by then.",
+    "The battery kicked in without the clocks resetting. The oven still knows what time it is.",
+  ],
+  // Satellite Weather
+  [
+    "The radar is showing yesterday’s storm. I’m under today’s.",
+    "You called the storm to the minute. We got the wedding indoors, including the swan.",
+  ],
+  // National Census
+  [
+    "The form counted me twice when I moved. I can barely afford to be one person.",
+    "I saved the form and came back after finding the paperwork. It remembered more about me than I did.",
+  ],
+  // Global Payments
+  [
+    "My transfer still says pending. My sister has spent it.",
+    "The money arrived before I could text “sent.” My sister says to test it again.",
+  ],
+  // Automated Exchange
+  [
+    "It sold my ticket twice. The second buyer is sitting on my lap.",
+    "I got the exact price I asked for. I’ve been refreshing the receipt for fun.",
+  ],
+  // Internet Backbone
+  [
+    "Both backup lines went down with the same bridge. We’ve discovered a theme.",
+    "A cable broke and my call stayed connected. I had to finish giving the presentation. Impressed.",
+  ],
+  // Robot Parliament
+  [
+    "It counted the abstentions as votes for lunch. That motion always passes anyway.",
+    "Every vote has a receipt. The toaster has withdrawn its allegation.",
+  ],
+  // Predictive Mayor
+  [
+    "It keeps sending inspectors to my street because they keep finding each other here.",
+    "It found the quiet street that needed repairs. Nobody had to go on television.",
+  ],
+  // Digital Nation
+  [
+    "I changed my address. My permit went to the people who bought my house.",
+    "I moved house and changed my address once. Just once. I’ve told everyone.",
+  ],
+  // Autonomous City
+  [
+    "The lights are green all the way to the traffic jam. Could you measure the rest of the trip?",
+    "My commute is ten minutes shorter. My kids think I’ve changed jobs.",
+  ],
+  // Lunar Relay
+  [
+    "The Moon got my message four times. My date thinks I’m desperate.",
+    "The whole message arrived in one go. My lunar pen pal finally got the punchline.",
+  ],
+  // Orbital Command
+  [
+    "Two stations issued opposite orders. We’ve spent the morning rotating gently.",
+    "The backup station took over perfectly. We kept our orbit and our lunch.",
+  ],
+  // Mars Habitat
+  [
+    "Two crews reserved the same oxygen tanks. Our meeting was short.",
+    "The supply counter works offline. Everyone got a tank. We can go back to arguing about music.",
+  ],
+  // Solar Array
+  [
+    "The display says we have enough power. The lights are voting against it.",
+    "The power estimate was exact. We ran the heater and made toast. Luxury.",
+  ],
+  // Asteroid Mining
+  [
+    "The bin filled up and the drill kept going. We have an indoor mountain now.",
+    "It slowed the drill just in time. I’ve put the tiny emergency shovel away.",
+  ],
+  // Deep Space GPS
+  [
+    "It says we’ve arrived. I can still see the destination getting bigger.",
+    "The landing coordinates were perfect. First time I’ve parked a spaceship inside the lines.",
+  ],
+  // Terraforming OS
+  [
+    "I reloaded my save and lost a century of rain. The fish would like a word.",
+    "I resumed the simulation and the same cloud was there. I’d grown attached.",
+  ],
+  // Planetary Census
+  [
+    "It counted me on three planets. I’ve received three jury summons.",
+    "One census entry across three planets. I only had to tell one government about the divorce.",
+  ],
+  // Climate Controller
+  [
+    "Yesterday’s forecast changed after the storm. That’s a diary.",
+    "I reproduced last winter exactly. Even the tiny blizzard on my birthday.",
+  ],
+  // Quantum Network
+  [
+    "It said the link was unused. My colleague was already on the other end waving.",
+    "It checked the connection before charging again. One call, one bill, two very relieved accountants.",
+  ],
+  // Solar Patrol
+  [
+    "It cleared four launches in an hour. We only have three crews.",
+    "The countdown showed exactly when we could launch. I finished my sandwich with six seconds to spare.",
+  ],
+  // Earth Digital Twin
+  [
+    "I restored the city and got two copies of a toll bridge. Both charged me.",
+    "The restored city matches the real one. Even the queue outside the bakery.",
+  ],
+  // World Government
+  [
+    "My boarding pass stopped working mid-journey. I appear to live in customs now.",
+    "My ancient phone still opens the gate. The screen is held together with tape and gratitude.",
+  ],
+  // Executive AI
+  [
+    "The dashboard says complaints are down. You’ve removed the complaints button.",
+    "It noticed the easy cases were skewing the figures. I got my team back.",
+  ],
+  // Human Override
+  [
+    "Stop didn’t work without Wi-Fi. We’ve followed the robot into a pond.",
+    "The robot stopped when the signal dropped. My greenhouse sends its thanks.",
+  ],
+  // Planetary Defense AI
+  [
+    "The asteroid warning arrived after the asteroid. I can show you where.",
+    "You saved the planet. I’ve cancelled my plans to learn how to grow potatoes underground.",
+  ],
 ]
 function customerFeedback(report, random = Math.random) {
   const release = s.history.length
   if (release < 2 || release - (s.lastFeedback ?? -4) < 4 || random() >= 0.15)
     return
-  const rating = Math.min(5, report.stars)
-  const chance = report.bugs ? 0.07 + 0.06 * rating : 0.17 + 0.15 * rating
-  const positive = Number(random() < chance)
-  const local = localReviews[jobs[report.job].rank][positive]
-  const pool = reviews[positive]
-  const unseen = pool.filter((line) => !s.letters.some((m) => m.body === line))
-  const choices = s.letters.some(m => m.body === local)
-    ? (unseen.length ? unseen : pool)
-    : [local]
-  letter(
-    'customer' + release,
-    'Customer feedback · ' + jobs[report.job].name,
-    choices[Math.floor(random() * choices.length)],
-  )
+  const complaint = report.bugs > 0
+  const quote = customerVoices[report.job][complaint ? 0 : 1]
+  const subject = (complaint ? 'Complaint' : 'Praise') + ' · ' + jobs[report.job].name
+  if (s.letters.some(m => m.subject === subject)) return
+  const result = complaint
+    ? fmt(report.bugs) + (report.bugs === 1 ? ' bug shipped' : ' bugs shipped')
+    : 'Bug-free delivery'
+  letter('customer' + release, subject, report.stars + '★ · ' + result + '. “' + quote + '”')
   s.lastFeedback = release
 }

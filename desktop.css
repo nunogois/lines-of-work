@@ -1902,7 +1902,7 @@ dialog .small {
 #modal .choice:has(.choiceOutcome) {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
-#modal .choice:hover,
+#modal .choice:enabled:hover,
 #modal .choice:focus-visible {
   background: #27514a;
   border-color: #9bf3c6;
@@ -1924,7 +1924,10 @@ dialog .small {
   color: #b4d2c6;
   font-size: 0.88em;
 }
-#modal .choice:active,
+#modal .choice:disabled {
+  opacity: 0.65;
+}
+#modal .choice:enabled:active,
 #apps .product .actions button:active {
   background: #326159;
   color: #edffeb;
@@ -2077,6 +2080,12 @@ dialog .small {
 #apps .product small {
   margin: 0.25em 0 0;
 }
+#apps #lab .orange {
+  color: var(--orange);
+}
+#apps #lab .mint {
+  color: var(--mint);
+}
 #apps .product .actions {
   display: flex;
   gap: 0.4em;
@@ -2203,8 +2212,16 @@ dialog .small {
   #crt #dock button {
     width: min(34px, 11.8cqw);
   }
+  #apps .product {
+    display: block;
+  }
+  #apps .product .actions {
+    max-width: none;
+    margin-top: 0.45em;
+  }
   #apps .product .actions button {
-    padding: 0.4em;
+    padding: 0.45em;
+    flex: 1;
   }
 }
 #modal .scorecard {

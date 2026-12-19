@@ -280,7 +280,7 @@ const combos = [
     name: 'Keyboard shortcuts',
     parts: 'Macro pad Lv 2 + Code editor Lv 3',
     ready: (s) => s.perks[7] >= 2 && s.up[5] >= 3,
-    body: 'IT found a key that writes an entire function. We put it next to Delete to keep things interesting.',
+    body: 'One key now does the work of five. We’re telling payroll it still takes five.',
     bonus: 'Macro presses write 5× lines instead of 4×.',
   },
   {
@@ -288,7 +288,7 @@ const combos = [
     name: 'Pair programming',
     parts: 'Two developers + Profiler Lv 3',
     ready: (s) => s.up[4] >= 2 && s.up[6] >= 3,
-    body: 'We sat a tester next to a developer. The bug was reported, reproduced and fixed before anyone could open a ticket. Please never let Procurement find out.',
+    body: 'The tester leaned over and said “There.” The developer said “Oh.” That used to take eleven emails.',
     bonus: 'Engineering works 10% faster while someone is assigned to Quality.',
   },
   {
@@ -313,7 +313,7 @@ const combos = [
     name: 'No silos',
     parts: 'All four specializations + Engineering and Quality staff',
     ready: (s) => s.skills.every(Boolean) && s.staff[0] && s.staff[1],
-    body: 'Engineering, QA and Sales talked to each other before promising a date. We have cancelled the alignment meeting. Please use the recovered quarter wisely.',
+    body: 'Sales asked the team how long it would take before telling the client. We’ve checked the calendar. This is a first.',
     bonus: 'Keep all four branches and staff Engineering and Quality for +18% output and fixing speed. Staff every role for +50% instead.',
   },
   {
@@ -329,7 +329,7 @@ const combos = [
     name: 'Reference implementation',
     parts: 'Speed, Quality and Business + a new personal best on a clean repeat',
     ready: (s) => s.skills[0] && s.skills[1] && s.skills[2] && improvedRepeat(s),
-    body: 'Sales used your last demo to sell a completely different product. For once, the code actually fits.',
+    body: 'Remember that custom feature we promised only one client would ever have? We’ve sold it to both of their competitors.',
     bonus: 'With all three branches, beat your best on a bug-free repeat for +75% output on the very next job if it’s new.',
   },
   {
@@ -395,7 +395,7 @@ const initial = () => ({
   skills: [0, 0, 0, 0],
   orders: -1,
   rules: [],
-  rushFloor: 12,
+  rushFloor: 30,
   orderResults: [],
   perks: research.map(() => 0),
   keepRights: false,
@@ -406,6 +406,7 @@ const initial = () => ({
   crew: [],
   cancelled: 0,
   headline: null,
+  deliveryBonus: 0,
   ending: null,
   endingLog: [],
   team: 0,
@@ -724,13 +725,14 @@ const fixCost = (s) =>
   (Math.min(2.85, 1.05 + 0.43 * Math.log2(activeJob(s).target / 6)) *
     (1 + 0.48 * beginnerRisk(s))) /
   density(s)
+const rushRiskPercent = (s) => (s.skills[2] >= 4 ? 10 : 20)
 const risk = (s) =>
   Math.min(
     0.95,
     (s.skills[1] >= 1 ? 0.8 : 1) *
       (s.skills[1] >= 4 ? 0.85 : 1) *
       (s.skills[0] >= 4 && !s.audited ? 1.35 : 1) *
-      (s.skills[2] >= 4 ? 1.1 : 1.35) ** s.pressure *
+      (1 + rushRiskPercent(s) / 100) ** s.pressure *
       density(s) *
       0.8 ** s.policy[1] *
       (s.prevention ?? 1) *
@@ -839,6 +841,7 @@ function invoice(s, betaStar = false) {
   const reviewBonus = s.answer?.bonus ?? 0
   const earned = gross - payroll - penalty + bonus + improvement + salesBonus + reviewBonus
   const retained = canLicense(s) && s.license ? Math.round(earned * 0.25) : 0
+  const deliveryBonus = s.deliveryBonus ?? 0
 
   return {
     bugs: s.bugs,
@@ -858,7 +861,8 @@ function invoice(s, betaStar = false) {
     auditStar,
     potential: potential + Number(betaStar),
     improvement,
-    net: earned - retained,
+    deliveryBonus,
+    net: earned - retained + deliveryBonus,
   }
 }
 const canLicense = (s) =>
@@ -1048,98 +1052,98 @@ const briefs = [
     title: '“Can the demo work offline? The Wi-Fi is decorative.”',
     choices: [
       'Reuse the last build',
-      'Audit the offline cache',
+      'Test without Wi-Fi',
       'Sell on-site support',
     ],
-    speed: 12,
+    speed: 27,
     audit: 55,
-    premium: 16,
+    premium: 28,
   },
   {
-    title: '“We need a dashboard for the dashboard.”',
+    title: '“The chart looks terrible. Is there a way to start the year in April?”',
     choices: [
       'Buy a tested template',
-      'Audit duplicate widgets',
+      'Check the totals',
       'Offer an accuracy guarantee',
     ],
-    speed: 17,
-    cost: 10,
+    speed: 32,
+    cost: 5,
     audit: 45,
-    premium: 12,
+    premium: 30,
     cleanDeal: true,
   },
   {
-    title: '“It broke when I clicked it. Twice.”',
+    title: '“I double-clicked Pay. My bank says you’ve had a very good day.”',
     choices: [
       'Reuse the old controls',
-      'Add a regression test',
+      'Test repeated clicks',
       'Sell priority support',
     ],
-    speed: 10,
+    speed: 24,
     audit: 25,
     shield: 35,
-    premium: 20,
+    premium: 32,
   },
   {
-    title: '“Legal approved the mockup. Please ship the screenshot.”',
+    title: '“The board loved the demo. When can we stop doing the clicks with a slideshow?”',
     choices: [
       'License a prototype',
-      'Audit the fine print',
+      'Test every button',
       'Charge a rush fee',
     ],
-    speed: 13,
-    cost: 7,
+    speed: 28,
+    cost: 4,
     audit: 70,
-    premium: 24,
+    premium: 36,
   },
   {
-    title: '“Can it have AI? A checkbox is fine.”',
+    title: '“Could the AI write our replies? We’re up to 600 versions of “Sorry for the delay.””',
     choices: [
       'Copy a plug-in',
       'Test the off switch',
       'Offer a reliability guarantee',
     ],
-    speed: 15,
+    speed: 30,
     audit: 30,
     shield: 25,
-    premium: 18,
+    premium: 38,
     cleanDeal: true,
   },
   {
-    title: '“We launch Friday. Yesterday was Friday.”',
+    title: '“I just found your email asking which Friday. This one.”',
     choices: [
       'Buy a ready-made module',
-      'Audit the release',
+      'Run a launch rehearsal',
       'Invoice the overtime',
     ],
-    speed: 20,
-    cost: 14,
+    speed: 36,
+    cost: 8,
     audit: 60,
-    premium: 28,
+    premium: 42,
   },
   {
-    title: '“The CEO found a button. It’s been a long morning.”',
+    title: '“Can we put Delete somewhere you can’t reach while sneezing?”',
     choices: [
       'Restore the old menu',
-      'Add guardrails',
+      'Confirm before deleting',
       'Offer a bug-free warranty',
     ],
-    speed: 8,
+    speed: 22,
     audit: 40,
     shield: 30,
-    premium: 20,
+    premium: 40,
     cleanDeal: true,
   },
   {
-    title: '“Could you make the loading bar more optimistic?”',
+    title: '“It’s been at 99% so long my phone made a memory of it.”',
     choices: [
       'Reuse the animation',
-      'Audit slow screens',
+      'Test on a slow phone',
       'Sell express delivery',
     ],
-    speed: 9,
+    speed: 25,
     audit: 65,
-    premium: 14,
+    premium: 26,
   },
 ]
 function planRequests(repeat, random) {
@@ -1183,18 +1187,24 @@ const revealedTool = (s, i) => !!s.up[i] || eligible(s, i)
 function options(s) {
   const brief = briefs[s.requests?.[s.event]?.kind ?? 0]
   const target = activeJob(s).target
+  const offeredLines = Math.ceil(target * brief.speed / 100)
+  const lines = Math.min(target - s.done, offeredLines)
+  const preventionOnly = !s.bugs &&
+    (s.audited || invoice({ ...s, audited: true }).potential === invoice(s).potential)
   return {
     ...brief,
     ...(brief === briefs[4] && !revealedTool(s, 2) ? {
       title: '“The Help button opens our old developer’s email. He’s asked us to stop.”',
       choices: ['Reuse the help page', 'Test the instructions', 'Offer a reliability guarantee'],
     } : {}),
-    lines: Math.min(target - s.done, Math.ceil((target * brief.speed) / 100)),
+    lines,
+    cost: brief.cost && Math.round(brief.cost * lines / offeredLines),
+    shield: preventionOnly ? 50 : brief.shield,
     reuseRisk: brief.cost
       ? 0
-      : Math.min(0.95, risk(s) * (s.skills[0] >= 2 ? 1 : 3.6)),
-    cut: s.skills[1] >= 3 ? 0 : 15,
-    premium: brief.premium * (s.skills[2] >= 4 ? 2.5 : 1),
+      : Math.min(0.95, risk(s) * (s.skills[0] >= 2 ? 1 : 1.25)),
+    cut: preventionOnly || s.skills[1] >= 3 ? 0 : 8,
+    premium: brief.premium * (s.skills[2] >= 4 ? 2 : 1),
   }
 }
 function decision(s, i, random = Math.random) {
@@ -1282,20 +1292,20 @@ function ship(s, policy = 0, random = Math.random) {
     if (policy == null) s.promoted = level(s.job)
     else promote(s, level(s.job), policy)
   }
-  if (!report.repeat) {
-    for (const p of s.products) {
-      if (!p.outage) p.users = Math.ceil(p.users * 1.04)
-      p.age++
+  if (report.repeat && report.earnedStars && !report.bugs) {
+    const app = s.products.find(p => p.id === report.job)
+    if (app && !app.outage && cycle(app) > 5) {
+      report.returningUsers = peakUsers(app) - app.users
+      app.users = peakUsers(app)
+      app.cycle = 3
     }
+  }
+  if (!report.repeat) {
+    for (const p of s.products) advanceProduct(p)
     if (report.retained) s.products.push(makeProduct(report))
     s.job++
     if (s.job >= 7 && s.job % 4 === 3 && !s.headline && s.job < jobs.length) {
-      const type = Math.floor(random() * (s.crew.length ? 4 : 3))
-      const app = s.products.find((p) => !p.outage && p.age >= 3)
-      if (type === 0 && app) {
-        app.outage = true
-        s.headline = { type, app: app.id }
-      } else s.headline = { type: type || 1 }
+      s.headline = rollHeadline(s, random)
     }
   }
   Object.assign(s, {
@@ -1328,6 +1338,7 @@ function ship(s, policy = 0, random = Math.random) {
     idle: 0,
     orderResults: [],
     extraDeal: 0,
+    deliveryBonus: 0,
     extra: 0,
     boost: 0,
   })
@@ -1471,12 +1482,38 @@ function makeProduct(r) {
     outage: false,
   }
 }
+// Only new releases advance the market. Existing saves start at their
+// current audience with a full sale window for mature apps.
+const cycle = p => p.cycle ?? Math.min(p.age, 3)
+const peakUsers = p => Math.max(p.peak ?? 0, p.users)
+function advanceProduct(p) {
+  const age = cycle(p)
+  p.age++
+  p.cycle = age
+  if (p.outage) return
+  p.cycle++
+  if (p.cycle <= 3) p.users = Math.ceil(p.users * 1.04)
+  if (p.cycle > 5) {
+    p.peak = peakUsers(p)
+    const loyal = p.updates === 3 ? Math.ceil(p.peak / 2) : 0
+    p.users = Math.max(Math.min(p.users, loyal), Math.floor(p.users * 0.8))
+  }
+}
+const primeSale = p => p.age >= 3 && cycle(p) <= 5 && !p.outage
+function salePrice(s, p) {
+  const rate = 10 + Math.min(5, bestRating(s, p.id)) * 2 + (primeSale(p) ? 5 : 0)
+  return Math.max(1, Math.round(p.users * rate / 100))
+}
 // Revenue is settled in whole dollars. Retain the fraction across ticks and saves.
+const subscriptionRate = 0.012
+const maintenanceRate = 0.3
 const subscriptions = (p) =>
-  p.outage ? 0 : Math.ceil(p.users * 0.012 * (p.boost ?? 1))
-const maintenance = (p) => Math.floor(subscriptions(p) * 0.3)
+  p.outage ? 0 : Math.ceil(p.users * subscriptionRate * (p.boost ?? 1))
+const maintenance = (p) =>
+  Math.floor(subscriptions({ ...p, users: peakUsers(p) }) * maintenanceRate)
 const rent = (p) => subscriptions(p) - maintenance(p)
-const perMinute = (s) => s.products.reduce((n, p) => n + rent(p), 0)
+const portfolioNet = (s) => s.products.reduce((n, p) => n + rent(p), 0)
+const perMinute = (s) => Math.max(0, portfolioNet(s))
 function collect(s, now = Date.now()) {
   const then = s.portfolioAt
   s.portfolioAt = Math.max(now, then)
@@ -1490,41 +1527,116 @@ function collect(s, now = Date.now()) {
   s.cash += payment
   return payment
 }
+// A campaign can also win back former subscribers.
+const grownUsers = p => Math.max(Math.ceil(p.users * 1.7), Math.ceil(peakUsers(p) / 2))
 const upkeep = (p) => Math.ceil(jobs[p.id].fee * 0.1)
 function productAction(s, id, action) {
   const p = s.products.find((p) => p.id === id)
   if (!p || s.phase === 'end') return false
   if (action === 'sell') {
     if (p.age < 3) return false
-    s.cash += Math.round(p.users * 0.25)
+    s.cash += salePrice(s, p)
     s.products = s.products.filter((q) => q !== p)
   } else {
     if (s.cash < upkeep(p) || (!p.outage && p.updates >= 3)) return false
     s.cash -= upkeep(p)
     if (p.outage) p.outage = false
     else {
+      p.users = grownUsers(p)
       p.updates++
-      p.users = Math.ceil(p.users * 1.7)
     }
   }
   if (s.headline?.app === id) s.headline = null
   return true
 }
-function respond(s, choice) {
+const featureProduct = (s) => s.products.findLast((p) => !p.outage)
+const conferenceTrainee = (s) => s.crew.find((c) => !c.training)
+function rollHeadline(s, random) {
+  const app = s.products.reduce((best, p) =>
+    !p.outage && p.age >= 3 && rent(p) > 0 && (!best || rent(p) > rent(best)) ? p : best, null)
+  const types = [
+    ...(app ? [0] : []),
+    ...(featureProduct(s) ? [1] : []),
+    2,
+    ...(conferenceTrainee(s) ? [3] : []),
+  ]
+  const type = types[Math.floor(random() * types.length)]
+  if (type !== 0) return { type }
+  app.outage = true
+  return { type, app: app.id }
+}
+function headlineBudget(s) {
+  const contractFee = fee(s.job)
+  // Automation costs rise ahead of contract pay in the second chapter.
+  const chapterFloor = [1.5, 4, 2.5, 2, 1.5, 1.25][level(s.job)] * contractFee
+  const toolPrices = track.flatMap((_, i) =>
+    eligible(s, i) && earlyBy(s, i) <= 4 ? [shopPrice(s, i)] : [],
+  )
+  const researchPrices = research.flatMap((_, i) => offered(s, i) ? [priceOf(s, i)] : [])
+  const upgradePrice = Math.max(0, ...toolPrices, ...researchPrices)
+  const upgradeBudget = Math.min(0.45 * upgradePrice, 5 * contractFee)
+  return Math.round(Math.max(chapterFloor, upgradeBudget, 2 * perMinute(s)))
+}
+function headlineOffer(s) {
   const event = s.headline
-  if (!event) return
-  const p = s.products.find((p) => p.id === event.app)
-  if (event.type === 0 && p && choice) {
-    p.outage = false
-    p.users = Math.ceil(p.users * 0.8)
-  } else if (event.type === 1 && choice && s.products.length) {
-    s.products.at(-1).users *= 2
-  } else if (event.type === 2 && choice) {
-    s.extraDeal = 0.2
-  } else if (event.type === 3 && choice && s.crew.some((c) => !c.training)) {
-    s.crew.find((c) => !c.training).training = 1
-  } else if (event.type !== 0) s.cash += Math.round(fee(s.job) * 0.1)
+  if (!event || s.phase === 'end') return null
+
+  if (event.type === 0) {
+    const product = s.products.find((p) => p.id === event.app && p.outage)
+    if (product) {
+      return {
+        type: 0,
+        product,
+        lostUsers: product.users - Math.ceil(product.users * 0.8),
+        restoreCost: upkeep(product),
+      }
+    }
+  }
+  if (event.type === 1) {
+    const product = featureProduct(s)
+    if (product) {
+      const sponsorFee = Math.round(headlineBudget(s) * 0.7)
+      // A small app can earn the sponsor fee in about eight minutes of added
+      // income. Established apps still at least double their audience.
+      const netRate = subscriptionRate * (product.boost ?? 1) * (1 - maintenanceRate)
+      const deficit = Math.max(0, -portfolioNet(s))
+      const users = Math.max(product.users, Math.ceil((sponsorFee / 8 + deficit) / netRate))
+      const gain = rent({ ...product, users: product.users + users }) - rent(product)
+      const income = Math.max(0, portfolioNet(s) + gain) - perMinute(s)
+      const cash = Math.max(sponsorFee, 6 * income)
+      return { type: 1, product, users, income, cash }
+    }
+  }
+  if (event.type === 3) {
+    const trainee = conferenceTrainee(s)
+    if (trainee) {
+      const courseCost = trainingFee(s)
+      return { type: 3, trainee, courseCost, cash: Math.round(courseCost * 0.8) }
+    }
+  }
+  // Old saves may still have an offer whose product or trainee is unavailable.
+  const bonus = headlineBudget(s)
+  return { type: 2, bonus, cash: Math.round(bonus * 0.7) }
+}
+function respond(s, choice) {
+  const offer = headlineOffer(s)
+  if (!offer) return false
+  if (offer.type === 0) {
+    if (!choice) return productAction(s, offer.product.id, 'update')
+    offer.product.peak = peakUsers(offer.product)
+    offer.product.users -= offer.lostUsers
+    offer.product.outage = false
+  } else if (!choice) {
+    s.cash += offer.cash
+  } else if (offer.type === 1) {
+    offer.product.users += offer.users
+  } else if (offer.type === 2) {
+    s.deliveryBonus = (s.deliveryBonus ?? 0) + offer.bonus
+  } else {
+    offer.trainee.training = 1
+  }
   s.headline = null
+  return true
 }
 function endings(s) {
   if (s.job < jobs.length)
@@ -1602,11 +1714,12 @@ function scorecard(s) {
         100 +
         1e-8,
     ) / 100
-  const contracts =
+  const reputation = s.job ? s.stars / s.job : 0
+  const contracts = Math.round(
     s.history
       .filter((r) => !r.repeat)
       .slice(-5)
-      .reduce((sum, r) => sum + r.net, 0) * 5
+      .reduce((sum, r) => sum + r.net, 0) * reputation)
   const licenses = perMinute(s) * 60
   const team = sum(s.crew.map((c) => (c.training ? 40000 : 20000)))
   // Diminishing returns keep an idle cash hoard from dominating the run.
@@ -1615,11 +1728,11 @@ function scorecard(s) {
   const base = Math.round(assets * scale / (assets + scale))
   const bonus = Math.round((base * completion) / 100)
   const elapsed = Math.floor(s.playSeconds)
-  const pace = s.job ? 2 / (1 + (elapsed / (s.job * 30)) ** 2) : 0
+  const pace = s.job ? 2 / (1 + (Math.max(24, elapsed / s.job) / 30) ** 2) : 0
   const speedBonus = Math.round((base + bonus) * pace)
   const averageStack = sum(s.history.map(r => r.stack || 0)) / (s.history.length || 1)
-  const mastery = Math.round((base + bonus + speedBonus) * averageStack * 0.145)
-  const reviewsBonus = Math.round((base + bonus + speedBonus) * 0.0015 * s.reviewHits)
+  const mastery = Math.round((base + bonus + speedBonus) * averageStack * 0.2)
+  const reviewsBonus = Math.round((base + bonus + speedBonus) * 0.004 * s.reviewHits)
   // Buyers pay for reach. Only new contracts expand the market.
   // From City Services onward each 16-contract chapter adds one order of magnitude.
   const reach = Math.round(100 * 10 ** Math.max(0, (s.job - 16) / 16)) / 100
@@ -1631,6 +1744,7 @@ function scorecard(s) {
     completion,
     cash: s.cash,
     contracts,
+    reputation,
     licenses,
     team,
     bonus,
@@ -1700,6 +1814,8 @@ if (typeof module !== 'undefined')
     productAction,
     endings,
     conclude,
+    rollHeadline,
+    headlineOffer,
     respond,
     start,
     cost,
@@ -1718,6 +1834,7 @@ if (typeof module !== 'undefined')
     unlock,
     forecast,
     collect,
+    salePrice, primeSale, advanceProduct, portfolioNet, grownUsers,
     perMinute,
     subscriptions,
     maintenance,

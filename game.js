@@ -169,10 +169,6 @@ try {
     }
     s.perks[8] ??= 0
     s.letters = s.letters.filter((m) => m.id !== 'flags' && m.id !== 'profiler')
-    const oldTeamMail = s.letters.find((m) => m.id === 'team')
-    if (oldTeamMail)
-      oldTeamMail.body =
-        'Your team works across tabs. Check each specialty before assigning a role in Studio.'
     delete s.queue
     delete s.autoRepeat
     if (s.endingLog.includes('acquired')) s.offerRead = true
@@ -696,6 +692,8 @@ function indicators() {
   if (mail) s.inboxSeen = true
   inbox.hidden = false
   $('tabs').children[1].classList.toggle('notify', s.studioNews)
+  $('tabs').children[2].classList.toggle('notify',
+    s.products.some(p => rent(p) < 0 || (primeSale(p) && cycle(p) === 5)))
   $('emptyInbox').hidden = mail || !$('offer').hidden
   $('tabs').children[0].classList.toggle(
     'notify',
@@ -807,7 +805,8 @@ function rulePanel() {
           '</small></button>' +
           (id === 'bid' && selected
             ? '<div class="switch orders">' +
-              [8, 12, 16, 24]
+              [...new Set([24, 30, 36, 42, s.rushFloor])]
+                .sort((a, b) => a - b)
                 .map(
                   (n) =>
                     '<button data-floor="' +
@@ -984,9 +983,10 @@ function studio() {
   employees()
   updateTeamStatus()
 }
-function briefChoice(id, label, effects = [], outcome = '') {
+function briefChoice(id, label, effects = [], outcome = '', disabled = false) {
   return (
-    '<button type="button" class="choice" id="' + id + '">' +
+    '<button type="button" class="choice" id="' + id + '"' +
+    (disabled ? ' disabled>' : '>') +
     '<span class="choiceCopy"><strong>' + label + '</strong>' +
     (effects.length
       ? '<span class="choiceEffects">' +
@@ -1029,7 +1029,7 @@ function briefProject() {
 function showQuestion(q) {
   const name = activeJob(s).name
   const perks = '+' + money(q.reward) + ' on delivery · +' + short(q.lines) +
-    ' clean lines' + (s.audited ? '' : ' · Free audit')
+    (q.lines === 1 ? ' clean line' : ' clean lines') + (s.audited ? '' : ' · Free audit')
   const heading = '<div class="row briefHead"><h2>Code review</h2>' +
     btn('laterBrief', 'Close', 'secondary') + '</div>'
   show(
@@ -1065,40 +1065,40 @@ function showQuestion(q) {
 // Same decisions, different clients. Keep the options and their effects literal.
 const clientLines = [
   {
-    0: '“Can it work offline? Mum needs the phone.”',
+    0: '“Could it work on the bus? We get one bar by the cemetery.”',
     2: '“I clicked twice. The second time was to show you what happened the first time.”',
-    5: '“Can you finish it by Monday? I told my teacher I made it.”',
-    7: '“Can it say Saving? I keep clicking it again.”',
+    5: '“Can you finish by Monday? I have to explain how I made it.”',
+    7: '“I hit Save six times. Is it thinking or do I own six now?”',
   },
   {
     0: '“We lose Wi-Fi every time the microwave starts. Lunch is our busiest hour.”',
-    1: '“Could we get a dashboard I can read from the other end of the shop?”',
+    1: '“Could you make the totals bigger? We’ve been using the security camera to zoom in.”',
     3: '“We put the mockup on the flyers. Please don’t move anything.”',
     6: '“Can you put the old menu back? The instructions are laminated.”',
   },
   {
-    1: '“Can you graph how often the team looks at the graphs?”',
+    1: '“Can we hide my visits from the visitor count? We just celebrated 100.”',
     3: '“The mockup sold. How much to make the buttons work?”',
-    4: '“Can you call it an agent? There’s no budget for a dropdown.”',
+    4: '“Could you put AI on the button? That’s the budget we have left.”',
     5: '“Small scheduling issue. The launch party has started.”',
   },
   {
-    0: '“People want to play single-player alone. Even when our servers are down.”',
+    0: '“Why do I need the internet to lose to my own computer?”',
     2: '“Double-clicking duplicates items. Players have asked us to take our time.”',
-    6: '“Players keep opening the shop by mistake. Design is thrilled. Support is not.”',
+    6: '“Players think Buy is Back. Sales would like a second opinion.”',
     7: '“By the time the tip loads I’m already dead.”',
   },
   {
     1: '“The mayor wants a live map. Could his street be a bit greener?”',
     2: '“We pressed Dispatch twice. How do we wave the second one off?”',
-    4: '“The AI wrote our incident report. Could we get it to wait until after the incident?”',
+    4: '“The AI told a resident to put the pothole in a bag and bring it in.”',
     6: '“Please move the big red button away from Print.”',
   },
   {
     0: '“We lose signal behind the Moon. Apparently it does that every orbit.”',
-    3: '“The treaty includes a screenshot. That’s the spec.”',
-    5: '“Please deploy before the satellite goes out of range. You have nine minutes.”',
-    7: '“It says 4 minutes remaining. Is that in our frame of reference?”',
+    3: '“All twelve countries signed off on the screenshot. Including the typo.”',
+    5: '“We have nine minutes before we lose the satellite. Sorry, this sat in Drafts.”',
+    7: '“It said four minutes remaining when we left Earth.”',
   },
 ]
 const requestLabels = [
@@ -1140,7 +1140,7 @@ function issue() {
     s.notifiedRequest = requestId
     if ($('apps').hidden || tab !== 4)
       corner('requests', (question ? 'Code review · ' : 'New request · ') + activeJob(s).name,
-        question ? question.prompt : title, () => {
+        question ? 'Pick an answer for a bonus. No penalty for a miss.' : title, () => {
         $('tabs').children[4].click()
         $('brief')?.click()
       })
@@ -1163,6 +1163,8 @@ function issue() {
     const best = s.repeatId == null ? 0 : bestRating(s, s.repeatId)
     const fixed = s.bugs - Math.floor(s.bugs * (1 - audit / 100))
     const expected = Math.round(lines * reuseRisk)
+    const remaining = activeJob(s).target - s.done
+    const savedPercent = Math.round(100 * lines / remaining)
     const auditEffects = [
       s.skills[0] >= 4 && !s.audited ? 'Overclock +45% at normal risk' : '',
       shield ? '−' + shield + '% risk on new lines' : '',
@@ -1175,8 +1177,8 @@ function issue() {
     ].filter(Boolean)
     const effects = [
       [
-        '+' + short(lines) + ' lines',
-        cost
+        '+' + short(lines) + (lines === 1 ? ' line (' : ' lines (') + savedPercent + '% of remaining work)',
+        reuseRisk === 0
           ? 'No new bugs'
           : expected
             ? 'May add about ' + short(expected) + (expected === 1 ? ' bug' : ' bugs')
@@ -1184,14 +1186,14 @@ function issue() {
         ...(cost ? ['−' + cost + '% fee'] : []),
       ],
       [
-        ...(auditEffects.length ? auditEffects : ['No improvement']),
+        ...(auditEffects.length ? auditEffects : ['Review the build']),
         cut ? '−' + cut + '% fee' : 'Free',
       ],
       cleanDeal
         ? ['+' + premium + '% fee only if bug-free']
         : [
             '+' + (premium + (s.synergies.rush && !s.pressure ? 7 : 0)) + '% fee',
-            '+' + (s.skills[2] >= 4 ? 10 : 35) + '% bug risk on new lines',
+            '+' + rushRiskPercent(s) + '% bug risk on new lines',
           ],
     ]
     show(
@@ -1227,7 +1229,7 @@ function issue() {
         outputFeedback(linesBefore, before, s.ai)
         if (s.bugs < before) squash(before - s.bugs)
         beep(530)
-        corner('actionFeedback', 'Request handled', name)
+        corner('actionFeedback', 'Request handled', name + ' · ' + effects[i][0])
         update()
         save()
       }),
@@ -1406,6 +1408,7 @@ function playerRepeat(id) {
   return { ...preview, chance }
 }
 function pickRepeat(selected, select) {
+  const comebacks = new Set(s.products.filter(p => !p.outage && cycle(p) > 5).map(p => p.id))
   const rows = jobs
     .slice(0, s.job)
     .map((_, i) => playerRepeat(i))
@@ -1446,7 +1449,9 @@ function pickRepeat(selected, select) {
           : stars <= best
             ? ' · Finish clean to build practice'
             : '') +
-        '</small>' + termLabel(id) + '</span><b>' +
+        '</small>' + (comebacks.has(id) && best < ratingCap(s)
+          ? '<small class="mint">New clean record restores users and premium sale</small>' : '') +
+        termLabel(id) + '</span><b>' +
         money(net) +
         (stars > best
           ? '<small class="mint">+' + (stars - best) + '★</small>'
@@ -1656,6 +1661,7 @@ function billHtml(r, preview = false) {
       ? pair('Rights retained', r.retained ? '−$' + fmt(r.retained) : '$0')
       : '') +
     (r.royalties ? pair('Royalties', '+$' + fmt(r.royalties)) : '') +
+    (r.deliveryBonus ? pair('Rush delivery bonus', '+$' + fmt(r.deliveryBonus), 'mint') : '') +
     orderSummary(r.orderResults) +
     pair('Take home', '<strong>$' + fmt(r.net) + '</strong>', 'net mint') +
     '</div>'
@@ -1713,12 +1719,12 @@ function openShipping() {
     $('ship').textContent = 'Ship · ' + money(bill.net)
     if (!canLicense(s)) return
     $('terms').title =
-      'Keep the rights for 25% of this payment and earn license income every minute.'
+      'Trade 25% of this payout for subscriptions. Premium sale offers start after three new releases.'
     $('terms').setAttribute('aria-pressed', String(s.license))
     $('terms').textContent = s.license ? '☑ Keep rights' : '☐ Keep rights'
     $('deal').textContent =
       '−' +
-      money(Math.round((bill.net + bill.retained) * 0.25)) +
+      money(Math.round((bill.net + bill.retained - bill.deliveryBonus) * 0.25)) +
       ' now · +' +
       money(rent(makeProduct(bill))) +
       '/min'
@@ -1741,7 +1747,11 @@ function confirmShipping() {
   const oldHuman = human(s)
   collect(s)
   const report = ship(s, null)
-  if (s.phase !== 'end') customerFeedback(report)
+  if (s.phase !== 'end') {
+    customerFeedback(report)
+    if (report.returningUsers)
+      corner('actionFeedback', j.name + ' · Comeback', '+' + fmt(report.returningUsers) + ' users · Premium offer reopened')
+  }
   achievements()
   save()
   beep(960, 0.24)
@@ -2060,7 +2070,7 @@ setInterval(() => {
         (p) =>
           (p.outage || p.updates < 3) &&
           s.cash >= upkeep(p) &&
-          !$('update' + p.id),
+          $('update' + p.id)?.disabled,
       )
     )
       portfolio()
