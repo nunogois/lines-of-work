@@ -1,0 +1,15 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  aria-label="Lines of Work"
+  viewBox="0 0 16 16"
+  shape-rendering="crispEdges"
+>
+  <path fill="#171421" d="M0 0h13v1h1v1h1v1h1v13H0z" />
+  <path fill="#ff885f" d="M1 1h11v1h1v1h1v1h1v11H1z" />
+  <path fill="#4a4155" d="M4 1h8v5H4z" />
+  <path fill="#ffefcb" d="M9 1h2v4H9zM3 8h10v7H3z" />
+  <path
+    fill="#352f41"
+    d="M5 10h1v2H5zm5 0h1v2h-1zm-4 3h4v1H6z"
+  />
+</svg>
