@@ -1,3 +1,5 @@
+// Help reports the loaded asset version, independent of the save format.
+const gameVersion = new URL(document.currentScript.src).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
 const paths = [
   'M4 4h16v13H4z M8 21h8 M12 17v4 M9 9v1 M15 9v1 M10 13h4',
@@ -1859,9 +1861,10 @@ function showHelp() {
       '<div class="row">' +
       btn('resetHelp', 'Reset progress', 'secondary') +
       btn('ok', 'Got it') +
-      '</div>',
+      '</div><small id="gameVersion"></small>',
     true,
   )
+  $('gameVersion').textContent = 'Lines of Work · ' + (gameVersion ? 'v' + gameVersion : 'Development build')
   on('resetHelp', askReset)
   on('ok', s.phase === 'end' ? ending : closeModal)
   if (s.phase === 'end')
