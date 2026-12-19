@@ -1,0 +1,783 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lines of Work</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: #191723;
+      --paper: #fff1d2;
+      --orange: #ff885f;
+      --mint: #82efbd;
+      --dim: #b8b2c7;
+      --panel: #302d40;
+      --line: #534c63;
+    }
+    body {
+      margin: 0;
+      color: var(--paper);
+      background:
+        radial-gradient(#393447 1px, transparent 1px) 0 0/14px 14px,
+        #211f2e;
+      font:
+        15px/1.35 'Courier New',
+        monospace;
+    }
+    main {
+      width: min(1070px, 94%);
+      margin: clamp(16px, 4vh, 58px) auto;
+    }
+    header,
+    .row,
+    .stat,
+    .brand,
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      margin-bottom: 20px;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font: bold clamp(23px, 3vw, 39px)/1 monospace;
+      letter-spacing: -0.07em;
+      text-shadow: 0 3px #8f6359;
+    }
+    .logo {
+      width: 46px;
+    }
+    button {
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    button:focus-visible {
+      outline: 3px solid #78cafa;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      cursor: default;
+    }
+    .small,
+    .panel {
+      background: var(--panel);
+      border: 2px solid var(--ink);
+      box-shadow:
+        0 4px var(--ink),
+        inset 0 0 0 1px var(--line);
+      border-radius: 11px;
+    }
+    .small {
+      padding: 9px 13px;
+      font-weight: bold;
+      font-size: 13px;
+    }
+    .small:hover,
+    .buy:enabled:hover {
+      background: #494055;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: 1.26fr 1fr 1fr 1fr;
+      padding: 17px 0;
+      margin-bottom: 20px;
+    }
+    .stat {
+      padding: 0 10%;
+      border-right: 1px solid var(--line);
+    }
+    .stat:last-child {
+      border: 0;
+    }
+    svg {
+      display: block;
+      width: 30px;
+      flex-shrink: 0;
+    }
+    label,
+    .label {
+      display: block;
+      text-transform: uppercase;
+      font: bold 12px monospace;
+      letter-spacing: 1px;
+      color: var(--dim);
+    }
+    strong {
+      font: bold 23px monospace;
+      letter-spacing: -0.04em;
+    }
+    #rank {
+      font-size: 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.95fr 1fr;
+      gap: 20px;
+    }
+    .station {
+      min-width: 0;
+      container-type: inline-size;
+    }
+    .case {
+      background: #e5d6b8;
+      color: #52474a;
+      border: 3px solid var(--ink);
+      border-radius: 19px;
+      padding: 2.9% 3.4% 1.6%;
+      box-shadow:
+        inset 0 4px #fff3d4,
+        inset 0 -6px #b29d88,
+        0 5px var(--ink);
+    }
+    .screen {
+      background:
+        repeating-linear-gradient(#0000 0 3px, #0001 3px 4px),
+        radial-gradient(ellipse at center, #1d3437, #112225);
+      border: 6px solid #393640;
+      box-shadow:
+        0 -4px #ae9783,
+        0 3px #fff2d6,
+        inset 0 0 18px #0008;
+      border-radius: 14px;
+      color: #edffeb;
+      padding: 3.6%;
+    }
+    .mint,
+    #cash {
+      color: var(--mint);
+    }
+    .orange,
+    #bugs {
+      color: var(--orange);
+    }
+    #project {
+      font: bold clamp(17px, 4cqw, 26px) monospace;
+      letter-spacing: -0.05em;
+      margin: 4px 0 10px;
+    }
+    #progress {
+      font-size: clamp(12px, 2.7cqw, 17px);
+    }
+    #editor {
+      position: relative;
+      height: clamp(130px, 25cqw, 178px);
+      margin: 16px 0 10px;
+      border-block: 1px dashed #47615e;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+    }
+    pre {
+      margin: 0;
+      font: clamp(11px, 2.3cqw, 16px)/1.52 monospace;
+      color: #a6eacc;
+      white-space: pre;
+    }
+    i {
+      font-style: normal;
+      color: #73938c;
+      margin-right: 1.3em;
+    }
+    pre b {
+      color: #e7adfa;
+    }
+    pre span {
+      color: #ffce83;
+    }
+    .cursor {
+      display: inline-block;
+      background: var(--mint);
+      width: 0.65em;
+      height: 1em;
+      vertical-align: middle;
+      animation: blink 1s steps(2) infinite;
+    }
+    @keyframes blink {
+      50% {
+        opacity: 0;
+      }
+    }
+    #buddy {
+      position: absolute;
+      width: 18%;
+      right: 3%;
+      bottom: 14%;
+      filter: drop-shadow(0 5px #101c20);
+    }
+    #editor.active #buddy {
+      width: 12%;
+      opacity: 0.8;
+    }
+    #editor.active pre {
+      max-width: 83%;
+      overflow: hidden;
+    }
+    #status {
+      font-size: clamp(11px, 2.2cqw, 15px);
+      font-weight: bold;
+      min-height: 1.4em;
+    }
+    .trim {
+      padding: 2% 1% 0.6%;
+      font: bold 13px monospace;
+      letter-spacing: 2px;
+    }
+    .trim:before {
+      content: '';
+      width: 16%;
+      height: 13px;
+      background: repeating-linear-gradient(
+        90deg,
+        #645855 0 4px,
+        transparent 4px 8px
+      );
+    }
+    .trim .model:after {
+      content: '';
+      display: inline-block;
+      background: #84ee97;
+      border: 2px solid #726253;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-left: 14px;
+      vertical-align: middle;
+    }
+    #keyboard {
+      margin-top: 17px;
+      padding: 2.1% 2.3% 3%;
+      background: #c9b99f;
+      border-radius: 14px;
+      user-select: none;
+    }
+    .keys {
+      display: flex;
+      gap: 0.65cqw;
+      margin-top: 0.85cqw;
+    }
+    .keys:first-child {
+      margin: 0;
+    }
+    .key {
+      flex: var(--w) 0 0;
+      min-width: 0;
+      height: 6.25cqw;
+      border: 2px solid #51474a;
+      border-radius: 1cqw;
+      background: #fff0d0;
+      box-shadow:
+        inset 0 -0.65cqw #c7b59d,
+        0 0.25cqw #51474a;
+      font: bold 2.3cqw monospace;
+      padding: 0 0 0.45cqw;
+      color: #463d43;
+      touch-action: none;
+    }
+    .mod {
+      background: #aba2b3;
+      box-shadow:
+        inset 0 -0.65cqw #807584,
+        0 0.25cqw #51474a;
+      font-size: 1.8cqw;
+    }
+    .accent {
+      background: var(--orange);
+      box-shadow:
+        inset 0 -0.65cqw #c26348,
+        0 0.25cqw #51474a;
+    }
+    .key.down {
+      background: #93ffc8;
+      transform: translateY(0.5cqw);
+      box-shadow: 0 0 12px #80ffce;
+    }
+    aside {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    h2 {
+      font: bold 21px monospace;
+      letter-spacing: -1px;
+    }
+    #shop {
+      display: grid;
+      gap: 11px;
+    }
+    .buy {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      text-align: left;
+      gap: 12px;
+      background: #3c374c;
+      border: 1px solid #625972;
+      border-radius: 8px;
+      box-shadow: 0 3px var(--ink);
+      padding: 14px 11px;
+      font-weight: bold;
+    }
+    .buy:enabled {
+      border-color: var(--mint);
+    }
+    .buy small {
+      display: block;
+      font: 13px/1.4 monospace;
+      color: #cdc6d8;
+      margin-top: 3px;
+    }
+    .cost {
+      color: var(--mint);
+      font-size: 14px;
+    }
+    :disabled .cost {
+      color: #bcb4c9;
+    }
+    #receipt {
+      margin-top: auto;
+      border-top: 1px dashed #676074;
+      padding-top: 14px;
+      font-size: 14px;
+      color: #d4cbdf;
+    }
+    #receipt p {
+      margin-top: 6px;
+    }
+    dialog {
+      background: var(--panel);
+      color: var(--paper);
+      border: 2px solid var(--line);
+      border-radius: 14px;
+      max-width: min(440px, 93%);
+      padding: 26px;
+      line-height: 1.6;
+    }
+    dialog::backdrop {
+      background: #100d1cce;
+    }
+    @keyframes roll {
+      from {
+        transform: translateY(60%);
+        opacity: 0;
+      }
+    }
+    .credits {
+      animation: roll 2s ease-out;
+    }
+    dialog p {
+      margin: 16px 0;
+    }
+    dialog .small {
+      background: var(--orange);
+      color: var(--ink);
+    }
+    @media (max-width: 900px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+      main {
+        max-width: 690px;
+      }
+      .stat {
+        padding: 0 6%;
+      }
+      .stat svg {
+        display: none;
+      }
+      #shop {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    @media (max-width: 600px) {
+      .logo {
+        width: 32px;
+      }
+      .brand,
+      .controls {
+        gap: 6px;
+      }
+      .small {
+        padding: 7px;
+        font-size: 11px;
+      }
+      header,
+      .stats {
+        margin-bottom: 12px;
+      }
+      .label,
+      label {
+        font-size: 10px;
+        letter-spacing: 0;
+      }
+      .stats {
+        padding: 10px 0;
+      }
+      strong,
+      #rank {
+        font-size: clamp(11px, 3.3vw, 17px);
+      }
+      .screen {
+        padding: 3%;
+        border-width: 4px;
+      }
+      .trim {
+        font-size: 10px;
+      }
+      #editor {
+        margin: 9px 0;
+      }
+      #keyboard {
+        margin-top: 12px;
+      }
+      .key {
+        height: 8cqw;
+        border-width: 1px;
+        font-size: 3cqw;
+      }
+      .mod {
+        font-size: 2cqw;
+      }
+      #shop {
+        grid-template-columns: 1fr;
+      }
+      aside {
+        padding: 14px;
+      }
+      .buy {
+        padding: 9px;
+      }
+      .stat {
+        padding: 0 4%;
+      }
+    }
+    @media (min-width: 901px) and (max-height: 970px) {
+      main {
+        margin: 14px auto;
+        width: min(1010px, 96%);
+      }
+      header,
+      .stats {
+        margin-bottom: 13px;
+      }
+      .stats {
+        padding: 10px 0;
+      }
+      .case {
+        padding: 2% 2.8% 1.4%;
+      }
+      .screen {
+        padding: 2.6% 3.2%;
+      }
+      #editor {
+        height: clamp(112px, calc(100vh - 663px), 150px);
+        margin: 9px 0;
+      }
+      pre {
+        font-size: clamp(12px, 1.66vh, 15px);
+        line-height: 1.42;
+      }
+      #keyboard {
+        margin-top: 13px;
+        padding: 1.6% 2% 2.5%;
+      }
+      .key {
+        height: min(5.9cqw, 4.55vh);
+      }
+      .trim {
+        padding: 1.4% 1% 0.4%;
+      }
+      .buy {
+        padding: 11px 9px;
+      }
+    }
+    @media (min-width: 901px) and (max-height: 790px) {
+      main {
+        margin: 9px auto;
+      }
+      .logo {
+        width: 36px;
+      }
+      h1 {
+        font-size: 32px;
+      }
+      .stats {
+        padding: 7px 0;
+      }
+      #project {
+        margin: 2px 0 5px;
+      }
+      #editor {
+        height: 104px;
+      }
+      #buddy {
+        width: 14%;
+      }
+      .buy {
+        padding: 9px;
+      }
+    }
+    @media (max-width: 600px) {
+      .stat {
+        align-items: flex-start;
+      }
+      .stats {
+        grid-template-columns: 1.35fr 1fr 1fr 0.85fr;
+      }
+      #rank {
+        display: block;
+      }
+      .stat label {
+        font-size: 9px;
+        margin-bottom: 4px;
+      }
+      #progress {
+        white-space: nowrap;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="studio.css" />
+  <link rel="stylesheet" href="desktop.css" />
+  <main>
+    <section class="station">
+      <div id="surround">
+        <div id="room"></div>
+        <div class="case" id="monitor">
+          <div class="screen" id="crt">
+            <header>
+              <div class="brand">
+                <svg
+                  class="logo"
+                  aria-label="Lines of Work"
+                  viewBox="0 0 16 16"
+                  shape-rendering="crispEdges"
+                >
+                  <path fill="#171421" d="M0 0h13v1h1v1h1v1h1v13H0z" />
+                  <path fill="#ff885f" d="M1 1h11v1h1v1h1v1h1v11H1z" />
+                  <path fill="#4a4155" d="M4 1h8v5H4z" />
+                  <path fill="#ffefcb" d="M9 1h2v4H9zM3 8h10v7H3z" />
+                  <path
+                    fill="#352f41"
+                    d="M5 10h1v2H5zm5 0h1v2h-1zm-4 3h4v1H6z"
+                  />
+                </svg>
+                <h1>Lines of Work</h1>
+              </div>
+              <div class="controls">
+                <strong id="cash" aria-label="Balance"></strong>
+                <details id="menu">
+                  <summary title="Menu" aria-label="Menu">
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path
+                        stroke="currentColor"
+                        stroke-width="2.5"
+                        d="M2 4h16M2 10h16M2 16h16"
+                      />
+                    </svg>
+                  </summary>
+                  <div class="dropdown">
+                    <button id="log">History</button
+                    ><button id="sound">Sound off</button
+                    ><button id="help">Help</button>
+                    <button id="abandon" hidden>Abandon project</button>
+                  </div>
+                </details>
+              </div>
+            </header>
+            <div id="windows">
+              <div id="projectApp">
+                <div
+                  class="app"
+                  role="region"
+                  aria-label="Invoice and contracts"
+                  id="board"
+                  hidden
+                ></div>
+                <div class="app" id="work">
+                  <div class="row">
+                    <h2 id="project"></h2>
+                    <button
+                      class="mint"
+                      id="reward"
+                      title="Project rating"
+                    ></button>
+                  </div>
+                  <div class="row buildStats">
+                    <div class="projectLines">
+                      <span
+                        id="lineMeter"
+                        role="progressbar"
+                        aria-label="Project lines completed"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                      ></span>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.1"
+                      >
+                        <path d="M6 4 2 8l4 4M14 4l4 4-4 4M12 1 8 15" />
+                      </svg>
+                      <b id="progress"></b>
+                    </div>
+                    <div class="projectBugs">
+                      <span
+                        id="bugMeter"
+                        role="progressbar"
+                        aria-label="Project bugs fixed"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        hidden
+                      ></span>
+                      <span id="bugIcon" aria-hidden="true">
+                        <svg
+                          class="beetle"
+                          viewBox="0 0 16 16"
+                          shape-rendering="crispEdges"
+                        >
+                          <path
+                            fill="#ff956b"
+                            d="M4 1h2v2H4zm6 0h2v2h-2zM6 3h4v2h2v2h2V5h2v3h-3v1h3v2h-3v1h2v3h-2v-2h-2v1H5v-1H3v2H1v-3h2v-1H0V9h3V8H0V5h2v2h2V5h2z"
+                          />
+                          <path
+                            fill="#4a2833"
+                            d="M5 6h2v2H5zm4 0h2v2H9zM7 9h2v5H7z"
+                          />
+                          <path fill="#ffdb9c" d="M5 9h1v3H5zm5 0h1v3h-1z" />
+                        </svg>
+                        <svg class="check" viewBox="0 0 16 16">
+                          <path
+                            d="M1 8l5 5 9-10"
+                            fill="none"
+                            stroke="#99ffd0"
+                            stroke-width="3"
+                          />
+                        </svg>
+                        <span id="swarm"></span></span
+                      ><b id="bugs"></b>
+                    </div>
+                  </div>
+                  <div id="editor">
+                    <pre id="code"></pre>
+                    <div id="patchBar" hidden>
+                      <strong id="reviewNote"></strong>
+                      <button id="reviewShip" aria-haspopup="dialog">
+                        Ship…
+                      </button>
+                    </div>
+                    <svg
+                      id="buddy"
+                      viewBox="0 0 34 29"
+                      shape-rendering="crispEdges"
+                    >
+                      <path
+                        fill="#69bfa0"
+                        d="M5 1h24v2h2v16h-2v2H5v-2H3V3h2zM13 21h8v2h-8zM3 23h28v2h2v3H1v-3h2z"
+                      />
+                      <path
+                        fill="#acfcd1"
+                        d="M5 1h24v2h2v15H3V3h2zM3 23h28v2H3z"
+                      />
+                      <path
+                        fill="#183335"
+                        d="M7 4h20v1h1v9h-1v1H7v-1H6V5h1zM23 16h4v1h-4zM5 24h3v1H5zm5 0h3v1h-3zm5 0h3v1h-3zm5 0h3v1h-3zm5 0h3v1h-3z"
+                      />
+                      <path
+                        id="face"
+                        fill="#93ffbf"
+                        d="M11 7h2v3h-2zm10 0h2v3h-2zm-6 4h4v1h-4z"
+                      />
+                      <path fill="#ff956e" d="M9 11h3v1H9zm13 0h3v1h-3z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+              <aside id="apps" hidden>
+                <section id="tools">
+                  <div class="row">
+                    <h2>Upgrades</h2>
+                    <b class="mint" id="rate"></b>
+                  </div>
+                  <div id="shop"></div>
+                  <div id="specials"></div><details id="maxed" hidden><summary>Fully upgraded</summary><div id="installed"></div></details>
+                </section>
+                <section id="studio" hidden></section>
+                <section id="lab" hidden></section>
+                <section id="skills" hidden></section>
+                <section id="inbox" hidden>
+                  <h2>Inbox</h2>
+                  <p id="emptyInbox" hidden>No new messages.</p>
+                  <div id="issue"></div>
+                  <div id="news"></div>
+                  <button id="offer" class="small" hidden>
+                    Acquisition offer
+                  </button>
+                  <div id="letters"></div>
+                  <details id="archive" hidden><summary>Read mail</summary><div id="readMail"></div></details>
+                </section>
+                <section id="awards" hidden>
+                  <h2>Achievements</h2>
+                  <div id="trophies"></div>
+                </section>
+              </aside>
+              <div id="unlocks" class="corner" aria-live="polite"></div>
+              <div id="requests" class="corner" aria-live="polite"></div>
+            </div>
+            <nav id="dock" aria-label="Workstation">
+              <button id="home" class="selected">Work</button>
+              <div id="tabs">
+                <button>Upgrades</button><button>Studio</button
+                ><button>Portfolio</button><button>Specializations</button
+                ><button>Inbox</button><button hidden>Achievements</button>
+              </div>
+              <div id="performance">
+                <b id="live"></b>
+              </div>
+            </nav>
+          </div>
+          <div class="row trim">
+            <span class="vents"></span><span class="model">LW–01</span>
+          </div>
+        </div>
+      </div>
+      <div id="desk">
+        <div id="surface"></div>
+        <div class="case" id="keyboard"></div>
+      </div>
+    </section>
+  </main>
+  <dialog id="modal"></dialog>
+  <dialog id="resetDialog">
+    <h2>Reset progress?</h2>
+    <p>
+      Start again in the bedroom. This clears your career, money, tools,
+      projects and endings seen. Your sound setting stays the same.
+    </p>
+    <div class="row">
+      <button id="cancelReset" class="small secondary" autofocus>Cancel</button
+      ><button id="confirmReset" class="small">Reset progress</button>
+    </div>
+  </dialog>
+  <script src="economy.js"></script>
+  <script src="icons.js"></script>
+  <script src="room.js"></script>
+  <script src="business.js"></script>
+  <script src="game.js"></script>
+</html>

@@ -1,0 +1,1931 @@
+const $ = (id) => document.getElementById(id)
+const paths = [
+  'M4 4h16v13H4z M8 21h8 M12 17v4 M9 9v1 M15 9v1 M10 13h4',
+  'M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16',
+  'M7 9h10v7l-3 4h-4l-3-4z M9 9V6h6v3 M9 6L6 3 M15 6l3-3 M3 9l4 2 M21 9l-4 2 M3 14h4 M21 14h-4 M3 20l4-4 M21 20l-4-4 M12 13v6',
+  'M2 5h20v14H2z M6 12h.2 M18 12h.2 M10 9h4v6h-4z',
+  'M2 6h20v13H2z M5 10h2m2 0h2m2 0h2m2 0h2 M5 13h2m2 0h2m2 0h2m2 0h2 M8 16h8',
+  'M4 4h16v16H4z M7 12l4 4 7-8',
+  'M12 1v6M9 2h6 M3 8h18v12H3z M7 12v3 M17 12v3 M10 17h4',
+  'M4 8h16v12H4z M8 12v2 M16 12v2 M9 17h6 M9 5h12v11 M12 2h11v10',
+  'M3 11l5-6v4h8l4 4v5 M21 13l-5 6v-4H8l-4-4V6',
+]
+function icon(i) {
+  return (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="' +
+    [
+      '#c8a4ff',
+      '#95dafa',
+      '#ff885f',
+      '#82efbd',
+      '#ffbb77',
+      '#82efbd',
+      '#95dafa',
+      '#cca9ff',
+      '#ff936c',
+    ][i] +
+    '" stroke-width="2"><path d="' +
+    paths[i] +
+    '"/></svg>'
+  )
+}
+setupDock()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const menu = $('menu')
+document.addEventListener('click', (e) => {
+  if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false
+})
+function beep(freq, duration = 0.045) {
+  if (!sound || !window.AudioContext) return
+  context ??= new AudioContext()
+  const osc = context.createOscillator(),
+    gain = context.createGain()
+  osc.type = 'triangle'
+  osc.frequency.value = freq
+  gain.gain.value = 0.08
+  gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration)
+  osc.connect(gain).connect(context.destination)
+  osc.start()
+  osc.stop(context.currentTime + duration)
+}
+const keys = {}
+function makeRow(labels, codes) {
+  const row = document.createElement('div')
+  row.className = 'keys'
+  labels.split(' ').forEach((label, i) => {
+    let id =
+      codes[i] || (label.match(/^[A-Z]$/) ? 'Key' + label : 'Digit' + label)
+    const btn = document.createElement('button')
+    btn.className =
+      'key' +
+      (label.length > 1 ? ' mod' : '') +
+      (['Enter', 'Space'].includes(id) ? ' accent' : '')
+    btn.style.setProperty(
+      '--w',
+      {
+        Backspace: 2,
+        Tab: 1.5,
+        CapsLock: 1.8,
+        Enter: 2.2,
+        ShiftLeft: 2.4,
+        ShiftRight: 2.6,
+        Space: 7,
+      }[id] || 1,
+    )
+    btn.textContent = label
+    btn.tabIndex = -1
+    btn.onpointerdown = (e) => {
+      if (e.button === 0) {
+        e.preventDefault()
+        type(id)
+      }
+    }
+    btn.onclick = (e) => {
+      if (!e.detail) type(id)
+    }
+    keys[id] = btn
+    row.append(btn)
+  })
+  $('keyboard').append(row)
+}
+makeRow('1 2 3 4 5 6 7 8 9 0 - = ⌫', {
+  10: 'Minus',
+  11: 'Equal',
+  12: 'Backspace',
+})
+makeRow('Tab Q W E R T Y U I O P [ ] \\', {
+  0: 'Tab',
+  11: 'BracketLeft',
+  12: 'BracketRight',
+  13: 'Backslash',
+})
+makeRow("Caps A S D F G H J K L ; ' Enter", {
+  0: 'CapsLock',
+  10: 'Semicolon',
+  11: 'Quote',
+  12: 'Enter',
+})
+makeRow('Shift Z X C V B N M , . / Shift', {
+  0: 'ShiftLeft',
+  8: 'Comma',
+  9: 'Period',
+  10: 'Slash',
+  11: 'ShiftRight',
+})
+makeRow('Ctrl Alt ⌘ Space ⌘ ← ↑ ↓ →', [
+  'ControlLeft',
+  'AltLeft',
+  'MetaLeft',
+  'Space',
+  'MetaRight',
+  'ArrowLeft',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowRight',
+])
+keys.Space.insertAdjacentHTML('beforeend', '<span id="keyLevel"></span>')
+const keyList = Object.values(keys)
+function flash(id) {
+  const btn = keys[id] || keyList[Math.floor(Math.random() * keyList.length)]
+  btn.classList.add('down')
+  clearTimeout(btn.timer)
+  btn.timer = setTimeout(() => btn.classList.remove('down'), 130)
+}
+const key = 'linesOfWork2',
+  dialog = $('modal')
+let awaySince = 0,
+  s = initial(),
+  sound = false,
+  context,
+  tab = 0,
+  dirty = false,
+  storageOK = true
+try {
+  const data = JSON.parse(localStorage.getItem(key))
+  if (data) {
+    s = { ...initial(), ...data.s }
+    if (!data.s.version) {
+      // Existing saves keep their tools and progress. AI tiers now start later.
+      s.up[2] = s.up[2] ? Math.max(1, s.up[2] - 5) : 0
+      s.up[3] = s.up[3] ? Math.max(1, s.up[3] - 6) : 0
+      s.up.push(0, 0)
+    }
+    if ((data.s.version ?? 0) < 4) {
+      s.crew = Array.from({ length: s.up[4] }, (_, n) => recruit(n, n % 2))
+      s.owned = research
+        .map((r, i) => i)
+        .filter((i) => i < 7 && s.stars >= research[i].stars[0])
+      const old = s.history.filter((r) => !r.repeat)
+      s.products = old.flatMap((r, i) =>
+        r.retained ? [{ ...makeProduct(r), age: old.length - i - 1 }] : [],
+      )
+      if (s.phase === 'end') s.ending = 'replaced'
+    }
+    if (!data.s.perks || (data.s.version ?? 0) < 4) {
+      s.perks = research.map((_, i) => Number(s.owned?.includes(i) ?? false))
+      s.perks[0] = Math.max(s.perks[0], s.duck || 0)
+    }
+    s.perks[8] ??= 0
+    s.letters = s.letters.filter((m) => m.id !== 'flags')
+    const oldTeamMail = s.letters.find((m) => m.id === 'team')
+    if (oldTeamMail)
+      oldTeamMail.body =
+        'Your team works across tabs. Check each specialty before assigning a role in Studio.'
+    delete s.queue
+    delete s.autoRepeat
+    if (s.endingLog.includes('acquired')) s.offerRead = true
+    s.up[7] ??= 0
+    s.skills[3] ??= 0
+    awaySince = data.awaySince || 0
+    s.version = data.s.version ?? 1
+    delete s.owned
+    delete s.duck
+    if (data.s.keepRights == null)
+      s.keepRights = !!(
+        s.license || s.history.findLast((r) => !r.repeat)?.retained
+      )
+    if (data.s.riskSum != null && s.repeatId != null && s.phase === 'review')
+      s.done = activeJob(s).target
+    migrateBuild(s)
+    const oldRoles = s.staff.flatMap((count, i) => Array(count).fill(i))
+    s.crew.forEach((c, i) => (c.role ??= oldRoles[i] ?? 0))
+    delete s.riskSum
+    sound = data.sound
+  }
+} catch {
+  storageOK = false
+}
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify({ s, sound, awaySince }))
+    dirty = false
+  } catch {
+    storageOK = false
+  }
+}
+function workOpen() {
+  return (
+    !resetDialog.open &&
+    !menu.open &&
+    !dialog.open &&
+    (s.phase === 'build' || (s.phase === 'review' && s.bugs > 0))
+  )
+}
+function leaveDesk() {
+  if (!awaySince && workOpen() && (s.up[4] || s.up[3])) awaySince = Date.now()
+  save()
+}
+function resumeDesk() {
+  if (!awaySince || document.hidden) return
+  advanceAway(s, (Date.now() - awaySince) / 1000)
+  awaySince = 0
+  samples = []
+  prev = performance.now()
+  save()
+  render()
+}
+window.addEventListener('pagehide', leaveDesk)
+window.addEventListener('pageshow', resumeDesk)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) leaveDesk()
+  else resumeDesk()
+})
+const fmt = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
+const short = (n) =>
+  n >= 1e4
+    ? n.toLocaleString('en-US', {
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      })
+    : fmt(n)
+const currency = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 2,
+  roundingMode: 'trunc',
+})
+const money = (n) => '$' + (Math.abs(n) < 10000 ? fmt(n) : currency.format(n))
+const pc = (n) => fmt(n * 100) + '%'
+const pair = (a, b, cls = '') =>
+  '<div class="row ' + cls + '"><span>' + a + '</span><b>' + b + '</b></div>'
+const btn = (id, label, style = '', off = false) =>
+  '<button class="small ' +
+  style +
+  '" id="' +
+  id +
+  '" ' +
+  (off ? 'disabled' : '') +
+  '>' +
+  label +
+  '</button>'
+const on = (id, fn) =>
+  ($(id).onclick = (e) => {
+    e.currentTarget.blur()
+    fn()
+  })
+const clock = (n) => Math.floor(n / 60) + 'm ' + Math.floor(n % 60) + 's'
+// Native modal dialogs keep focus trapping, but are positioned on the glass.
+function fitDialogs() {
+  const bounds = $('crt').getBoundingClientRect()
+  const root = document.documentElement.style
+  for (const prop of ['left', 'top', 'width', 'height'])
+    root.setProperty('--crt-' + prop, bounds[prop] + 'px')
+}
+new ResizeObserver(fitDialogs).observe($('crt'))
+window.addEventListener('resize', fitDialogs)
+window.addEventListener('scroll', fitDialogs)
+function show(html, escape = false) {
+  fitDialogs()
+  dialog.innerHTML = html
+  dialog.oncancel = (e) => {
+    if (!escape) e.preventDefault()
+  }
+  if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+  dialog.tabIndex = -1
+  dialog.focus()
+}
+function closeModal() {
+  dialog.close()
+  dialog.replaceChildren()
+  document.activeElement.blur()
+}
+s.policy ??= [0, 0, 0]
+let flashText = '',
+  expires = 0
+function notice(text) {
+  flashText = text
+  expires = Date.now() + 2200
+}
+function outputFeedback(before, bugs, ai) {
+  const lines = s.total - before,
+    added = s.bugs - bugs
+  if (lines <= 0) return
+  const p = document.createElement('span')
+  p.className = 'pop'
+  const gain = document.createElement('b')
+  gain.textContent =
+    (s.ai > ai ? 'AI ' : '') +
+    '+' +
+    short(lines) +
+    (lines === 1 ? ' line' : ' lines')
+  p.append(gain)
+  if (added > 0) {
+    const defects = document.createElement('b')
+    defects.textContent = '+' + short(added) + (added === 1 ? ' bug' : ' bugs')
+    p.append(defects)
+  }
+  $('editor').querySelector('.pop')?.remove()
+  $('editor').append(p)
+  setTimeout(() => p.remove(), 770)
+}
+// Keep the impact, particles and replacement sprite on the same origin.
+function squash(count) {
+  const clean = s.phase === 'review' && !s.bugs
+  const badge = $('bugIcon')
+  const burst = document.createElement('span')
+  burst.className = 'impact'
+  const amount = document.createElement('b')
+  amount.textContent = '−' + short(count)
+  burst.append(amount)
+  $('swarm').replaceChildren(burst)
+  setTimeout(() => burst.remove(), 550)
+  if (sound) beep(clean ? 1050 : 520, clean ? 0.19 : 0.075)
+  if (reducedMotion.matches) return
+  const duration = clean ? 470 : 290
+  const sprite = badge.querySelector('.beetle')
+  sprite.getAnimations().forEach((a) => a.cancel())
+  sprite.animate(
+    [
+      { transform: 'scale(.88,1.12)', opacity: 1 },
+      { transform: 'scale(1.5,.16)', opacity: 1, offset: 0.21 },
+      { transform: 'scale(.08)', opacity: 0, offset: 0.36 },
+      { transform: 'scale(.08)', opacity: 0, offset: 0.55 },
+      { transform: 'scale(1.17)', opacity: clean ? 0 : 1, offset: 0.86 },
+      { transform: 'scale(1)', opacity: clean ? 0 : 1 },
+    ],
+    { duration, easing: 'ease-out' },
+  )
+  if (clean)
+    badge.querySelector('.check').animate(
+      [
+        { opacity: 0, transform: 'scale(0)' },
+        { opacity: 1, transform: 'scale(1.4)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { delay: 95, duration: 290, fill: 'backwards' },
+    )
+  $('bugs').animate(
+    [{ color: '#fff', textShadow: '0 0 8px #afffc7' }, { textShadow: 'none' }],
+    { duration },
+  )
+  for (let i = 0; i < 12; i++) {
+    const spark = document.createElement('i')
+    burst.append(spark)
+    const angle = (i * Math.PI) / 6
+    const radius = (clean ? 2.45 : 1.75) * (i % 2 ? 0.65 : 1)
+    spark.animate(
+      [
+        { transform: 'scale(0)', opacity: 1 },
+        { transform: 'scale(1)', opacity: 1, offset: 0.14 },
+        {
+          transform:
+            'translate(' +
+            Math.cos(angle) * radius +
+            'em,' +
+            Math.sin(angle) * radius +
+            'em) scale(.25)',
+          opacity: 0,
+        },
+      ],
+      {
+        delay: 45,
+        duration: clean ? 440 : 285,
+        fill: 'both',
+        easing: 'ease-out',
+      },
+    )
+  }
+}
+function type(id) {
+  if (s.phase === 'end') {
+    if ($('denied'))
+      $('denied').textContent =
+        s.ending === 'independent'
+          ? '> New support ticket.'
+          : '> Permission denied.'
+    return
+  }
+  if (dialog.open || s.phase === 'choose' || (s.phase === 'review' && !s.bugs))
+    return
+  menu.open = false
+  if (!$('apps').hidden) home()
+  flash(id)
+  beep(255 + Math.random() * 180)
+  const before = s.total,
+    bugs = s.bugs,
+    ai = s.ai
+  tap(s)
+  if (s.bugs < bugs) squash(bugs - s.bugs)
+  outputFeedback(before, bugs, ai)
+  if (s.taps % 8 === 0 && s.up[2] && s.bugs) beep(690, 0.12)
+  update()
+}
+// A second dialog leaves any promotion, licensing or ending decision intact on cancel.
+const resetDialog = $('resetDialog')
+function askReset() {
+  fitDialogs()
+  if (!resetDialog.open) resetDialog.showModal()
+}
+on('cancelReset', () => resetDialog.close())
+on('confirmReset', () => {
+  resetDialog.close()
+  restart([])
+})
+document.addEventListener('keydown', (e) => {
+  if (resetDialog.open) return
+  if (menu.open && e.key === 'Escape') {
+    menu.open = false
+    return
+  }
+  if (e.key === 'Escape' && !dialog.open && !$('apps').hidden) {
+    home()
+    return
+  }
+  if (
+    e.repeat ||
+    e.isComposing ||
+    e.key === 'Tab' ||
+    e.key === 'Escape' ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey ||
+    /^F\d+$/.test(e.key)
+  )
+    return
+  if (
+    (e.key === 'Enter' || e.code === 'Space') &&
+    document.activeElement.matches('button:focus-visible,summary:focus-visible')
+  )
+    return
+  if (s.phase === 'choose' || (dialog.open && s.phase !== 'end')) return
+  e.preventDefault()
+  type(e.code)
+})
+function editor(j) {
+  const fn = j.name.replace(/[^A-Za-z]/g, '')
+  const written = s.done + (s.phase === 'review' ? s.found - s.bugs : 0)
+  const nouns = [
+    'session',
+    'draft',
+    'user',
+    'build',
+    'config',
+    'token',
+    'item',
+    'client',
+    'page',
+    'order',
+    'queue',
+    'report',
+    'result',
+  ]
+  let html = ''
+  for (let i = Math.max(0, written - 24); i <= written; i++) {
+    const seed = Math.imul(i + 1, 2654435761) >>> 0
+    const name = nouns[(seed >>> 8) % nouns.length]
+    const method = [
+      'sync',
+      'fetch',
+      'load',
+      'save',
+      'check',
+      'render',
+      'parse',
+      'queue',
+    ][(seed >>> 15) % 8]
+    const id = seed % 997
+    const samples = [
+      'const ' + name + ' = ' + method + '(' + id + ');',
+      '  if (!' + name + ') return;',
+      'await ' + name + '.' + method + '();',
+      '  cache.set(' + id + ', ' + name + ');',
+      'function ' + method + '_' + id + '() {',
+      '  return ' + name + '.map(run);',
+      '} // ' + fn + ' #' + id,
+      '  log("' + method + ' ' + name + '");',
+      'async function ' + method + '(' + name + ') {',
+      '  flags.enable("' + name + '");',
+      '  assert(' + name + '.ready);',
+      '  return await ' + method + '(' + name + ');',
+      '  ' + name + '.push(task' + id + ');',
+      '  // TODO remove ' + name + ' v' + id,
+    ]
+    let str =
+      i === 0
+        ? 'function build' + fn + '() {'
+        : i >= s.done && s.phase === 'review'
+          ? 'test("fix #' + (i - s.done + 1) + '", ' + method + ');'
+          : samples[(seed >>> 13) % samples.length]
+    if (i === written)
+      str = str.slice(
+        0,
+        Math.ceil(str.length * (s.phase === 'review' ? s.repair : s.part)),
+      )
+    html +=
+      '<i>' +
+      String(i + 1).padStart(2, '0') +
+      '</i>' +
+      str
+        .replace(/function|const|return|if/g, '<b>$&</b>')
+        .replace(/".*?"/g, '<span>$&</span>') +
+      (i === written ? '<em class="cursor"></em>' : '\n')
+  }
+  if (!s.done && !s.part) {
+    html = '<i>01</i>// Type to start<em class="cursor"></em>'
+  }
+  $('editor').classList.toggle('active', !!(s.done || s.part))
+  $('code').innerHTML = html
+  $('code').scrollTop = $('code').scrollHeight
+  $('face').setAttribute(
+    'd',
+    s.phase === 'review' && !s.bugs
+      ? 'M10 9V7h4v2h-1V8h-2v1zM20 9V7h4v2h-1V8h-2v1zM14 11h1v1h4v-1h1v2h-6z'
+      : 'M11 7h2v3h-2zm10 0h2v3h-2zm-6 4h4v1h-4z',
+  )
+}
+const buttons = track.map((title, i) => {
+  const b = document.createElement('button')
+  b.className = 'buy'
+  b.innerHTML =
+    icon([4, 5, 6, 7, 0, 1, 2, 3][i]) +
+    '<div>' +
+    title +
+    '<small></small></div><div class="cost"></div>'
+  b.onclick = () => {
+    b.blur()
+    if (i === 4) return interview()
+    if (!buy(s, i)) return
+    beep(630, 0.15)
+    notice(title + ' upgraded')
+
+    render()
+    save()
+  }
+  $('shop').append(b)
+  return b
+})
+function shop() {
+  buttons.forEach((b, i) => {
+    const n = s.up[i],
+      price = shopPrice(s, i),
+      next = { ...s, up: s.up.slice() }
+    next.up[i]++
+    const effect = [
+      'Base ' +
+        (n ? short(keyboard(n)) : '0.125') +
+        ' → ' +
+        short(keyboard(n + 1)) +
+        ' lines/press',
+      '−6% bug risk' + ([4, 10].includes(n) ? ' · +1★ quality' : ''),
+      '+' + short(burstSize(next) - burstSize(s)) + ' lines / 8 presses',
+      '+' + short((agentWork(n + 1) - agentWork(n)) * power(s)) + ' lines/sec',
+      '+' +
+        short(engineerRate(s)) +
+        ' lines/s · ' +
+        pc(wage(s, 1)) +
+        '–' +
+        pc(wage(s, 0)) +
+        ' payroll',
+      'Keyboard ×' + (1 + 0.125 * n) + ' → ×' + (1 + 0.125 * (n + 1)),
+      '+12% base fix speed' +
+        (s.up[4] || s.up[3] ? ' · +4% automatic lines after 5s idle' : ''),
+      'Lines written ×' +
+        fmt(serverBoost(n)) +
+        ' → ×' +
+        fmt(serverBoost(n + 1)),
+    ][i]
+    // Compare with the first quote seen for this exact tier, including AI repricing.
+    if (Number.isFinite(price) && eligible(s, i) && s.listPrices[i]?.tier !== n)
+      s.listPrices[i] = { tier: n, price }
+    const full = s.listPrices[i]?.price
+    const locked = !eligible(s, i)
+    b.disabled = locked || s.cash < price || (i === 4 && s.phase === 'review')
+    b.style.order = [0, 1, 5, 6, 4, 2, 3, 7][i]
+    b.hidden = locked && !n
+    const maxed = !Number.isFinite(price)
+    const waitForJob = i === 4 && s.phase === 'review'
+
+    b.classList.toggle('ready', !b.disabled)
+    b.style.setProperty(
+      '--saved',
+      locked ? '0%' : Math.min(100, (s.cash / price) * 100) + '%',
+    )
+    b.querySelector('small').textContent = maxed
+      ? 'Fully upgraded'
+      : waitForJob
+        ? 'Hire after shipping'
+        : effect
+    if (maxed && b.parentElement !== $('installed')) $('installed').append(b)
+    if (!maxed && b.parentElement !== $('shop')) $('shop').append(b)
+    b.lastChild.innerHTML = maxed
+      ? 'Max'
+      : (full > price ? '<del>' + money(full) + '</del> ' : '') + money(price)
+    b.lastChild.title = maxed ? '' : '$' + fmt(price)
+    b.querySelector('div').firstChild.textContent =
+      track[i] + (n ? ' · Lv ' + n + (!locked ? ' → ' + (n + 1) : '') : '')
+  })
+
+  for (const b of $('specials').querySelectorAll('button')) {
+    if (!Number.isFinite(priceOf(s, Number(b.id.slice(4)))))
+      $('installed').append(b)
+  }
+  $('maxed').hidden = !$('installed').childElementCount
+}
+function home() {
+  $('apps').hidden = true
+  $('projectApp').hidden = false
+  $('home').classList.remove('notify')
+  $('home').classList.add('selected')
+  $('home').setAttribute('aria-current', 'page')
+  for (const b of $('tabs').children) b.removeAttribute('aria-current')
+  for (const button of $('tabs').children) button.classList.remove('selected')
+}
+on('home', home)
+function indicators() {
+  $('tabs').children[3].classList.toggle('notify', unused(s) > 0 && planning(s))
+  $('home').classList.toggle(
+    'notify',
+    s.phase === 'review' && !$('apps').hidden,
+  )
+  const inbox = $('tabs').children[4]
+  const mail = !!(
+    $('letters').childElementCount ||
+    $('news').childElementCount ||
+    $('issue').childElementCount ||
+    (!$('offer').hidden && !s.offerRead)
+  )
+  if (mail) s.inboxSeen = true
+  inbox.hidden = false
+  $('tabs').children[1].classList.toggle('notify', s.studioNews)
+  $('emptyInbox').hidden = mail || !$('offer').hidden
+  $('tabs').children[0].classList.toggle(
+    'notify',
+    !!document.querySelector(
+      '#shop button:not([hidden]):enabled,#specials button:enabled',
+    ),
+  )
+  inbox.classList.toggle('notify', mail)
+
+  if (!$('apps').hidden && $('tabs').children[tab].hidden) home()
+}
+function selectTab(i) {
+  tab = i
+  ;['tools', 'studio', 'lab', 'skills', 'inbox', 'awards'].forEach((id, n) => {
+    $(id).hidden = n !== tab
+    $('tabs').children[n].classList.toggle(
+      'selected',
+      !$('apps').hidden && n === tab,
+    )
+  })
+  if (i === 1) {
+    if (!$('apps').hidden && s.studioNews) {
+      s.studioNews = false
+      save()
+    }
+    studio()
+  }
+  if (i === 2) portfolio()
+  if (i === 3) skillTree()
+  if (i === 5 && !$('apps').hidden) $('unlocks').replaceChildren()
+  if (i === 4) {
+    if (!$('apps').hidden) $('requests').replaceChildren()
+    issueKey = null
+    issue()
+  }
+}
+Array.from($('tabs').children).forEach(
+  (b, i) =>
+    (b.onclick = () => {
+      b.blur()
+      if (!$('apps').hidden && tab === i) return home()
+      $('projectApp').hidden = true
+      $('apps').hidden = false
+      $('home').classList.remove('selected')
+      $('home').removeAttribute('aria-current')
+      for (const button of $('tabs').children)
+        button.removeAttribute('aria-current')
+      b.setAttribute('aria-current', 'page')
+      $('apps').scrollTop = 0
+      selectTab(i)
+      indicators()
+    }),
+)
+function rulePanel() {
+  const current = activeRules(s)
+  const labels = {
+    bid: [
+      'Minimum rush fee',
+      'Reuse code instead of rushing below the selected fee.',
+    ],
+    guard: [
+      'Bug check',
+      'Audit if the bug rate reaches ' +
+        pc(density(s) * 0.65) +
+        ' on this project.',
+    ],
+    release: [
+      'Release team',
+      'With an engineer on staff, automatic fixes run twice as fast after coding.',
+    ],
+    batch: [
+      'Batch prompts',
+      'Double automatic prompts below ' +
+        pc(density(s) * 0.35) +
+        ' bug risk on this project.',
+    ],
+  }
+  return (
+    '<div class="rulePanel">' +
+    pair('Policies', current.length + ' / ' + slots(s)) +
+    Object.entries(labels)
+      .filter(
+        ([id]) => ruleLevels[id] <= s.skills[3] && (id !== 'batch' || s.up[2]),
+      )
+      .map(([id, [name, desc]]) => {
+        const selected = current.includes(id)
+        const inactive =
+          id === 'bid' && ![2, 3].includes(s.orders)
+            ? 'Choose Rush or Stars first.'
+            : id === 'guard' && s.orders === -1
+              ? 'Choose an automatic order.'
+              : id === 'batch' && !s.up[2]
+                ? 'Requires an AI assistant.'
+                : ''
+        return (
+          '<button data-rule="' +
+          id +
+          '" aria-pressed="' +
+          selected +
+          '" ' +
+          (!selected && current.length >= slots(s) ? 'disabled' : '') +
+          '><b>' +
+          (selected ? '✓ ' : '') +
+          name +
+          '</b><small>' +
+          desc +
+          (inactive ? ' ' + inactive : '') +
+          '</small></button>' +
+          (id === 'bid' && selected
+            ? '<div class="switch orders">' +
+              [8, 12, 16, 24]
+                .map(
+                  (n) =>
+                    '<button data-floor="' +
+                    n +
+                    '" aria-pressed="' +
+                    (s.rushFloor === n) +
+                    '" class="' +
+                    (s.rushFloor === n ? 'selected' : '') +
+                    '">' +
+                    n +
+                    '%</button>',
+                )
+                .join('') +
+              '</div>'
+            : '')
+        )
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function ordersPanel() {
+  if (!s.up[4]) return ''
+  const note =
+    '<p>Your team works across tabs and for up to 2 hours away. You decide when to ship.</p>'
+  if (!s.skills[3])
+    return (
+      '<p>Unlock Delegation in Specializations to automate Inbox requests.</p>' +
+      note
+    )
+  const idle = { ...s, phase: 'build', idle: 6, boost: 0 }
+  const rate = passive(idle) + (s.skills[3] >= 3 ? idleBurst(s) / 6 : 0)
+  const descriptions = [
+    'Choose each request yourself.',
+    s.skills[0] >= 2
+      ? 'Reuse code at normal bug risk.'
+      : 'Reuse code for more lines at higher bug risk.',
+    'Cut bugs on both requests. Only the first audit can add a star.',
+    'Take both rush fees. Bug risk rises each time.',
+    'Audit for an extra star, then take the rush fee.',
+  ]
+  return (
+    pair('After 5s idle', short(rate) + ' lines/s avg.') +
+    (s.skills[3] >= 3 && s.up[2]
+      ? pair('Auto-prompt', short(idleBurst(s)) + ' lines / 6s')
+      : '') +
+    (coverage(s) && s.up[3]
+      ? pair('Team leads', '+' + pc(coverage(s)) + ' agent speed')
+      : '') +
+    '<p>Inbox orders · <span id="handled">' +
+    s.orderResults.length +
+    '</span> handled</p><div class="switch orders">' +
+    ['Manual', 'Reuse', 'Audit', 'Rush', 'Stars first']
+      .map(
+        (label, i) =>
+          '<button id="order' +
+          i +
+          '" aria-pressed="' +
+          (s.orders === i - 1) +
+          '" class="' +
+          (s.orders === i - 1 ? 'selected' : '') +
+          '">' +
+          label +
+          '</button>',
+      )
+      .join('') +
+    '</div><p>' +
+    descriptions[s.orders + 1] +
+    '</p>' +
+    rulePanel() +
+    note
+  )
+}
+function studio() {
+  $('studio').innerHTML =
+    pair('<h2>Studio</h2>', s.up[4] + ' staff') +
+    '<p>' +
+    (s.up[4]
+      ? 'Payroll ' +
+        pc(payrollRate(s)) +
+        (s.skills[3] >= 2 ? ' (30% off)' : '') +
+        ' · Sales billed per line'
+      : 'No employees') +
+    '</p>' +
+    ordersPanel() +
+    (has(s, 3) || has(s, 4)
+      ? '<p>Build mode</p><div class="switch">' +
+        modes
+          .map((name, i) =>
+            i && !has(s, i + 2)
+              ? ''
+              : '<button id="mode' +
+                i +
+                '" class="' +
+                (s.mode === i ? 'selected' : '') +
+                '" ' +
+                (i && !has(s, i + 2) ? 'disabled' : '') +
+                '>' +
+                name +
+                '</button>',
+          )
+          .join('') +
+        '</div>' +
+        '<p>' +
+        [
+          'Normal speed and risk.',
+          perkText(3, s.perks[3] || 1),
+          perkText(4, s.perks[4] || 1),
+        ][s.mode] +
+        '</p>'
+      : '') +
+    (has(s, 8)
+      ? pair(
+          'Maintenance bot · +' + s.maintenanceStars + '★',
+          '<span id="botClock"></span>',
+        ) +
+        '<small>Automatic clean repeats · stars only' +
+        (s.lastMaintained
+          ? ' · Last ' +
+            jobs[s.lastMaintained.id].name +
+            ' +' +
+            s.lastMaintained.gain +
+            '★'
+          : '') +
+        '</small>'
+      : '') +
+    '<div id="roster"></div>' +
+    pair(
+      'Human contribution',
+      '<span id="studioHuman">' + pc(human(s) / 100) + '</span>',
+    ) +
+    policies
+      .map(([name, perk], i) =>
+        s.policy[i] ? pair(name, perk + ' × ' + s.policy[i]) : '',
+      )
+      .join('')
+  modes.forEach(
+    (name, i) =>
+      $('mode' + i) &&
+      on('mode' + i, () => {
+        s.mode = i
+        render()
+        save()
+      }),
+  )
+  if (s.skills[3])
+    for (let i = 0; i < 5; i++)
+      on('order' + i, () => {
+        s.orders = i - 1
+        studio()
+        save()
+      })
+  for (const button of $('studio').querySelectorAll('[data-rule],[data-floor]'))
+    button.onclick = () => {
+      if (button.dataset.rule) toggleRule(s, button.dataset.rule)
+      else s.rushFloor = Number(button.dataset.floor)
+      studio()
+      save()
+    }
+  updateBotClock()
+  employees()
+}
+let issueKey = ''
+const situations = [
+  [
+    'The client wants a demo',
+    'Reuse an old build',
+    'Audit the demo',
+    'Charge for early access',
+  ],
+  [
+    'The launch is trending',
+    'Reuse a template',
+    'Audit the release',
+    'Offer a paid tier',
+  ],
+  [
+    'A dependency changed',
+    'Reuse a library',
+    'Audit the update',
+    'Charge for the update',
+  ],
+  [
+    'An investor dropped by',
+    'Reuse the demo',
+    'Audit the demo',
+    'Charge for a rush demo',
+  ],
+  [
+    'The client wants a change',
+    'Reuse a template',
+    'Audit the changes',
+    'Charge for overtime',
+  ],
+  [
+    'Release day approaches',
+    'Reuse a module',
+    'Audit the code',
+    'Sell priority access',
+  ],
+]
+function issue() {
+  const key = available(s)
+    ? [s.history.length, s.repeatId, s.cancelled, s.event].join()
+    : ''
+  const stats = () => {
+    if (key && $('briefStats'))
+      $('briefStats').textContent =
+        short(s.done) +
+        ' / ' +
+        short(activeJob(s).target) +
+        ' lines · ' +
+        short(s.bugs) +
+        ' bugs'
+  }
+  if (key === issueKey) return stats()
+  issueKey = key
+  if (!key) {
+    $('requests').replaceChildren()
+    $('issue').innerHTML = ''
+    return
+  }
+  const [title, ...choices] =
+    situations[(s.job * 2 + s.event + level(s.job)) % situations.length]
+  if (s.notifiedRequest !== key) {
+    s.notifiedRequest = key
+    if (($('apps').hidden || tab !== 4) && !(s.skills[3] && s.orders >= 0))
+      corner('requests', 'New request · ' + activeJob(s).name, title, () => {
+        $('tabs').children[4].click()
+        $('brief')?.click()
+      })
+  }
+  $('issue').innerHTML =
+    btn('brief', activeJob(s).name + ' · ' + title + ' ↗') +
+    '<small id="briefStats"></small>'
+  stats()
+  on('brief', () => {
+    if (!available(s)) return
+    const { lines, reuseRisk, audit, cut, premium } = options(s)
+    const baseline = forecast(s)
+    const forecasts = choices.map((_, i) => forecast(s, i))
+    const fixed = s.bugs - Math.floor(s.bugs * (1 - audit / 100))
+    const expected = Math.round(lines * reuseRisk)
+    const effects = [
+      '+' +
+        short(lines) +
+        ' lines · ' +
+        (expected
+          ? 'May add about ' +
+            short(expected) +
+            (expected === 1 ? ' bug' : ' bugs')
+          : 'May add bugs'),
+      ([
+        fixed ? 'Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs') : '',
+        forecasts[1].stars > baseline.stars
+          ? '+' + (forecasts[1].stars - baseline.stars) + '★'
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'No improvement') +
+        (cut ? ' · −' + cut + '% fee' : ' · free'),
+      '+' +
+        premium +
+        '% fee · +' +
+        (s.skills[2] >= 4 ? 10 : 35) +
+        '% bug risk on new lines',
+    ]
+    show(
+      '<div class="row briefHead"><h2>' +
+        title +
+        '</h2>' +
+        btn('laterBrief', 'Close', 'secondary') +
+        '</div>' +
+        '<p>' +
+        activeJob(s).name +
+        ' · ' +
+        short(s.done) +
+        '/' +
+        short(activeJob(s).target) +
+        ' lines · ' +
+        short(s.bugs) +
+        ' bugs · ' +
+        money(invoice(s).net) +
+        ' now</p><small>Estimates with all bugs fixed</small>' +
+        choices
+          .map(
+            (name, i) =>
+              '<button class="choice" id="pick' +
+              i +
+              '"><span>' +
+              name +
+              '<small>' +
+              effects[i] +
+              '</small></span><b>' +
+              forecasts[i].stars +
+              '★ · ' +
+              money(forecasts[i].net) +
+              '</b></button>',
+          )
+          .join('') +
+        '<p>Without changes · ' +
+        baseline.stars +
+        '★ · ' +
+        money(baseline.net) +
+        '</p>',
+      true,
+    )
+    on('laterBrief', closeModal)
+    choices.forEach((name, i) =>
+      on('pick' + i, () => {
+        const before = s.bugs,
+          linesBefore = s.total
+        letter(
+          'brief' + s.history.length + '-' + s.event + '-' + s.cancelled,
+          activeJob(s).name + ' · ' + title,
+          'You chose ' + name + '. ' + effects[i],
+          true,
+        )
+        decision(s, i)
+        mailroom()
+        closeModal()
+        home()
+        outputFeedback(linesBefore, before, s.ai)
+        if (s.bugs < before) squash(before - s.bugs)
+        beep(530)
+        update()
+        save()
+      }),
+    )
+  })
+}
+let samples = [],
+  lastPaint = ''
+function benchmark() {
+  return (
+    2 * tapSize(s) * (has(s, 7) ? 1 + 3 / effect(s, 7) : 1) +
+    (burstSize(s) / 4) * (has(s, 1) ? 1 + 1 / effect(s, 1) : 1) +
+    passive(s)
+  )
+}
+on('reward', () => {
+  if (!['build', 'review'].includes(s.phase)) return
+  const bill = shippingQuote(s)
+  const { practice, tests, skills } = qualitySources(s)
+  const appliedPractice = Math.min(practice, 4 - tests - skills)
+  show(
+    '<h2>Project rating</h2>' +
+      pair('Starting rating', '1★') +
+      (appliedPractice
+        ? pair('Bug-free deliveries', '+' + appliedPractice + '★')
+        : '') +
+      (tests ? pair('Test suite', '+' + tests + '★') : '') +
+      (skills ? pair('Quality skills', '+' + skills + '★') : '') +
+      (s.audited && quality(s) < 5 ? pair('Audit', '+1★') : '') +
+      (bill.potential - Number(!!bill.betaStar) > 5
+        ? pair(
+            'Repeat bonus',
+            '+' + (bill.potential - Number(!!bill.betaStar) - 5) + '★',
+          )
+        : '') +
+      (bill.betaStar
+        ? pair('Beta testers', '+1★', 'mint')
+        : bill.betaPossible != null
+          ? pair('Beta testers', '1 in 3 chance of +1★')
+          : '') +
+      pair('With all bugs fixed', bill.potential + '★', 'mint') +
+      (bill.potential > bill.stars ? pair('Open bugs', '−1★', 'orange') : '') +
+      pair('Current rating', bill.stars + '★ · +' + money(bill.bonus), 'mint') +
+      (s.job >= 16
+        ? '<p>After 5★, each clean five-star repeat adds one star up to your rank limit of '
+        : '<p>Current rating limit ') +
+      ratingCap(s) +
+      '★. Each extra star pays 10% of the base fee. A higher rating on a repeat pays another 30%.</p>' +
+      btn('ok', 'Close'),
+    true,
+  )
+  on('ok', closeModal)
+})
+function ratingText(n) {
+  return n > 5 ? n + '★' : '★'.repeat(n) + '☆'.repeat(5 - n)
+}
+function setMeter(id, fraction) {
+  const meter = $(id)
+  const percent = Math.max(0, Math.min(1, fraction)) * 100
+  meter.style.setProperty('--completion', percent + '%')
+  meter.setAttribute('aria-valuenow', Math.floor(percent))
+}
+function dashboard() {
+  const j = activeJob(s),
+    bill = shippingQuote(s)
+  $('bugs').textContent = short(s.bugs) + ' bug' + (s.bugs === 1 ? '' : 's')
+  $('cash').textContent = money(s.cash)
+  $('cash').title =
+    '$' + fmt(s.cash) + ' · ' + money(perMinute(s)) + '/min from your portfolio'
+  if (s.phase === 'choose') {
+    $('rate').textContent = passive(s) ? short(passive(s)) + ' auto/s' : ''
+    $('live').textContent = ''
+    $('keyboard').classList.remove('turbo')
+    issue()
+    indicators()
+    return
+  }
+  $('progress').textContent = short(s.done) + ' / ' + short(j.target) + ' lines'
+  const ready = s.phase === 'review'
+  $('reward').textContent = ready
+    ? ratingText(bill.stars)
+    : money(bill.net) + (bill.net < 10000 ? ' payout' : '')
+  $('reward').setAttribute(
+    'aria-label',
+    $('reward').textContent + ' · Show rating details',
+  )
+  $('patchBar').hidden = !ready
+  setMeter('lineMeter', ready ? 1 : (s.done + s.part + s.botPart) / j.target)
+  $('bugMeter').hidden = !ready
+  setMeter(
+    'bugMeter',
+    ready ? (s.found ? (s.found - s.bugs + s.repair) / s.found : 1) : 0,
+  )
+  if ($('project').textContent !== j.name)
+    $('project').innerHTML = projectIcons[s.repeatId ?? s.job] + j.name
+  $('bugIcon').classList.toggle('clean', ready && !s.bugs)
+  $('bugIcon').style.setProperty('--remaining', 1 - s.repair * 0.45)
+  $('bugIcon').parentElement.classList.toggle('debugging', ready && s.bugs > 0)
+  $('bugIcon').parentElement.classList.toggle('cleared', ready && !s.bugs)
+  if (ready) {
+    $('reviewNote').textContent = s.bugs
+      ? s.bugs === 1 && s.found > 1
+        ? 'Keep typing · last bug'
+        : 'Keep typing to fix bugs'
+      : 'Ready to ship'
+    $('reviewShip').textContent = 'Ship ' + money(bill.net)
+  }
+  $('rate').textContent = passive(s) ? short(passive(s)) + ' auto/s' : ''
+  $('keyboard').classList.toggle('turbo', s.boost > 0 && (!ready || s.bugs > 0))
+  const now = performance.now()
+  if (samples.at(-1)?.[1] !== s.total) samples.push([now, s.total])
+  while (samples.length > 1 && samples[1][0] < now - 3000) samples.shift()
+  const speed = (s.total - samples[0][1]) / 3
+  s.peak = Math.max(s.peak, speed)
+  $('live').textContent =
+    s.phase === 'review' && !$('apps').hidden
+      ? s.bugs
+        ? short(s.bugs) + ' bugs'
+        : 'Ready to ship'
+      : Date.now() < expires
+        ? flashText
+        : !ready && speed > 0
+          ? (managing(s) ? 'Idle · ' : '') + short(speed) + ' lines/s'
+          : ''
+  if (
+    lastPaint !==
+    [
+      s.job,
+      s.done,
+      s.part,
+      s.phase,
+      s.bugs,
+      Math.floor(s.repair * 24),
+      risk(s),
+    ].join()
+  ) {
+    lastPaint = [
+      s.job,
+      s.done,
+      s.part,
+      s.phase,
+      s.bugs,
+      Math.floor(s.repair * 24),
+      risk(s),
+    ].join()
+    editor(j)
+  }
+  if ($('handled')) $('handled').textContent = s.orderResults.length
+  if ($('studioHuman')) $('studioHuman').textContent = pc(human(s) / 100)
+  issue()
+  indicators()
+}
+function playerRepeat(id) {
+  const preview = repeatPreview(s, id)
+  const candidate = {
+    ...s,
+    repeatId: id,
+    revisionTarget: preview.job.target,
+    bugs: 0,
+    audited: false,
+    license: false,
+  }
+  const chance = betaChance(candidate, preview.stars)
+  if (s.betaMisses >= 2 && s.skills[1] >= 2) {
+    const { stars, net } = shippingQuote(candidate)
+    return { ...preview, stars, net, chance }
+  }
+  return { ...preview, chance }
+}
+function pickRepeat(selected, select) {
+  const rows = jobs
+    .slice(0, s.job)
+    .map((_, i) => playerRepeat(i))
+    .reverse()
+  show(
+    '<div class="historyHead"><div class="row"><h2>Repeat a project</h2>' +
+      btn('ok', 'Close') +
+      '</div><small>Beat your best for extra stars and +30% base pay.' +
+      (s.skills[1] >= 2
+        ? ' Beta testers may add 1★ if you match or beat your best with no bugs.'
+        : '') +
+      '</small></div><div id="repeatList"></div>',
+    true,
+  )
+  on('ok', closeModal)
+  $('repeatList').innerHTML = rows
+    .map(
+      ({ id, job, best, stars, net }) =>
+        '<button data-job="' +
+        id +
+        '" aria-pressed="' +
+        (selected === id) +
+        '">' +
+        projectIcons[id] +
+        '<span>' +
+        job.name +
+        '<small>' +
+        short(job.target) +
+        ' lines · Best ' +
+        best +
+        '★ · Clean ' +
+        stars +
+        '★' +
+        (best === ratingCap(s)
+          ? ' · Rank limit'
+          : stars <= best
+            ? ' · Finish clean to build practice'
+            : '') +
+        '</small></span><b>' +
+        money(net) +
+        (stars > best
+          ? '<small class="mint">+' + (stars - best) + '★</small>'
+          : '') +
+        '</b></button>',
+    )
+    .join('')
+  $('repeatList').onclick = (e) => {
+    const button = e.target.closest('button[data-job]')
+    if (!button) return
+    select(Number(button.dataset.job))
+    closeModal()
+    $('repeat').focus({ preventScroll: true })
+  }
+}
+function board() {
+  const r = s.history.at(-1)
+  const upcoming = jobs[s.job]
+  const nextBill = invoice({ ...s, license: s.keepRights && canLicense(s) })
+  const selected = Number($('older')?.value ?? r.job)
+  let id = selected < s.job ? selected : r.job
+  const newPoint = milestones.some(
+    (m) => s.stars >= m && s.stars - (r.earnedStars ?? 0) < m,
+  )
+  const unlocked = research.filter(
+    (item, i) =>
+      offered(s, i) &&
+      s.stars - (r.earnedStars ?? r.stars) < item.stars[s.perks[i]],
+  )
+  $('board').innerHTML =
+    '<div class="row receipt"><span>' +
+    projectIcons[r.job] +
+    jobs[r.job].name +
+    '</span><b class="mint">+' +
+    money(r.net) +
+    '</b></div>' +
+    '<div class="row"><span id="stars">' +
+    ratingText(r.stars) +
+    '</span><span>' +
+    short(r.bugs) +
+    (r.bugs === 1 ? ' bug' : ' bugs') +
+    '</span></div>' +
+    '<div class="releaseNews">' +
+    (r.betaStar ? '<small class="mint">Beta testers +1★</small>' : '') +
+    (newPoint && unused(s)
+      ? '<button id="spendPoint">+1 skill point ↗</button>'
+      : '') +
+    (unlocked.length
+      ? '<small class="mint">Unlocked ' +
+        unlocked.map((t) => t.name).join(', ') +
+        '</small>'
+      : '') +
+    '</div><div class="offers"><button id="next"><span class="label">New contract</span><b>' +
+    projectIcons[s.job] +
+    upcoming.name +
+    '</b>' +
+    short(upcoming.target) +
+    ' lines · Est. ' +
+    money(nextBill.net) +
+    ' · ' +
+    nextBill.stars +
+    '★' +
+    '</button>' +
+    '<div class="rerun"><button id="older" aria-haspopup="dialog"></button><button id="repeat"></button></div></div>'
+  const refresh = (chosen) => {
+    id = chosen
+    const { job, best, stars, net, chance } = playerRepeat(id)
+    $('older').value = id
+    $('older').innerHTML =
+      projectIcons[id] + '<span>' + job.name + '</span><strong>▾</strong>'
+    $('older').setAttribute(
+      'aria-label',
+      'Choose previous project · ' + job.name,
+    )
+    $('repeat').innerHTML =
+      '<b>Repeat · Est. ' +
+      money(net) +
+      '</b>' +
+      short(job.target) +
+      ' lines · Best ' +
+      best +
+      '★' +
+      (stars > best
+        ? ' · Clean +' + (stars - best) + '★'
+        : best === ratingCap(s)
+          ? ' · Max'
+          : chance
+            ? ''
+            : ' · Practice') +
+      (chance === 1 ? ' · Bonus included' : chance ? ' · 1 in 3 for +1★' : '')
+  }
+  on('older', () => pickRepeat(id, refresh))
+  refresh(id)
+  const open = (id) => {
+    if (!start(s, id)) return
+    expires = 0
+    lastPaint = ''
+    samples = [[performance.now(), s.total]]
+    $('editor').querySelector('.pop')?.remove()
+    $('board').replaceChildren()
+    $('projectApp').scrollTop = 0
+    render()
+    save()
+  }
+  if ($('spendPoint')) on('spendPoint', () => $('tabs').children[3].click())
+  on('next', () => open(s.job))
+  on('repeat', () => open(id))
+}
+function render() {
+  $('sound').textContent = sound ? 'Sound on' : 'Sound off'
+  if (s.phase === 'end') return
+  $('tabs').children[5].hidden = !s.badges.length
+  $('tabs').children[3].hidden = !points(s)
+  $('tabs').children[1].hidden =
+    !s.up[4] && !has(s, 3) && !has(s, 4) && !has(s, 8)
+  $('tabs').children[2].hidden =
+    !s.products.length && !s.history.some((r) => r.retained)
+  if ($('tabs').children[tab].hidden) {
+    tab = 0
+    home()
+  }
+  $('abandon').hidden = !s.job || s.phase === 'choose'
+  $('offer').hidden = !endings(s).includes('acquired')
+  updateOffer()
+  room()
+  $('installed')
+    .querySelectorAll('[id^=perk]')
+    .forEach((el) => el.remove())
+  perks()
+  news()
+  mailroom()
+  const choosing = s.phase === 'choose'
+  $('board').hidden = !choosing
+  $('work').inert = choosing
+  $('work').setAttribute('aria-hidden', choosing)
+  if (choosing) {
+    $('patchBar').hidden = true
+    board()
+    $('projectApp').scrollTop = 0
+  }
+  shop()
+  selectTab(tab)
+  dashboard()
+}
+function update() {
+  dirty = true
+  if (s.phase === 'review' && $('patchBar').hidden) {
+    save()
+    beep(880, 0.3)
+    shop()
+  }
+  dashboard()
+}
+function orderSummary(results = []) {
+  if (!results?.length) return ''
+  return (
+    '<div class="orderSummary">' +
+    results
+      .map(({ choice, lines, fixed, feeChange }) => {
+        if (choice === 0)
+          return pair('Delegated reuse', short(lines) + ' lines')
+        if (choice === 1)
+          return pair(
+            'Delegated audit',
+            '−' +
+              short(fixed) +
+              ' bugs' +
+              (feeChange ? ' · −' + Math.abs(feeChange) + '%' : ''),
+          )
+        return pair('Delegated rush', '+' + feeChange + '% fee')
+      })
+      .join('') +
+    '</div>'
+  )
+}
+function billHtml(r, preview = false) {
+  return (
+    '<div class="bill">' +
+    (r.betaStar
+      ? pair('Beta testers', '+1★ included', 'mint')
+      : r.betaPossible != null
+        ? pair('1 in 3 chance of +1★', '+' + money(r.betaPossible), 'mint')
+        : '') +
+    pair('Gross fee', '$' + fmt(r.gross)) +
+    pair(
+      short(r.bugs) + (r.bugs === 1 ? ' bug' : ' bugs'),
+      (r.penalty ? '−' : '') + '$' + fmt(r.penalty),
+      r.bugs ? 'orange' : '',
+    ) +
+    (r.payroll ? pair('Team payroll', '−$' + fmt(r.payroll)) : '') +
+    (r.improvement ||
+    (preview && s.repeatId != null && r.potential > bestRating(s, s.repeatId))
+      ? pair('Rating improvement', '+$' + fmt(r.improvement), 'mint')
+      : '') +
+    (r.income ? pair('Portfolio revenue', '+$' + fmt(r.income), 'mint') : '') +
+    pair(
+      r.certified ? 'Certification bonus' : 'Quality bonus',
+      '+$' + fmt(r.bonus),
+      'mint',
+    ) +
+    (r.retained || (preview && canLicense(s))
+      ? pair('Rights retained', r.retained ? '−$' + fmt(r.retained) : '$0')
+      : '') +
+    (r.royalties ? pair('Royalties', '+$' + fmt(r.royalties)) : '') +
+    orderSummary(r.orderResults) +
+    pair('Take home', '<strong>$' + fmt(r.net) + '</strong>', 'net mint') +
+    '</div>'
+  )
+}
+on('abandon', () =>
+  confirmChoice(
+    'Abandon ' + activeJob(s).name + '?',
+    'Discard this build and return to contracts. You keep your tools, staff and cash. No invoice or review is issued.',
+    'Abandon',
+    () => {
+      abandon(s)
+      commitChange()
+    },
+  ),
+)
+on('offer', () => {
+  s.offerRead = true
+  indicators()
+  save()
+  confirmEnding('acquired')
+})
+on('reviewShip', openShipping)
+function openShipping() {
+  if (s.phase !== 'review' || dialog.open) return
+  const id = s.repeatId ?? s.job
+  show(
+    '<section id="shipping" aria-label="Shipping invoice">' +
+      '<div class="row shippingHead"><h2>' +
+      projectIcons[id] +
+      activeJob(s).name +
+      '</h2><b class="mint">' +
+      ratingText(shippingQuote(s).stars) +
+      '</b></div>' +
+      '<div class="invoiceMeta">Invoice · ' +
+      short(s.done) +
+      ' lines · ' +
+      clock(s.seconds) +
+      '</div><div id="estimate"></div>' +
+      (canLicense(s)
+        ? '<div class="rightsRow"><button id="terms"></button><span id="deal"></span></div>'
+        : '') +
+      '<div class="shipActions">' +
+      btn('returnWork', s.bugs ? 'Keep fixing' : 'Back', 'secondary') +
+      btn('ship', 'Ship', 'primary') +
+      '</div></section>',
+    true,
+  )
+  function refreshInvoice() {
+    const bill = shippingQuote(s)
+    $('estimate').innerHTML = billHtml(
+      { ...bill, orderResults: s.orderResults },
+      true,
+    )
+    $('ship').textContent = 'Ship · ' + money(bill.net)
+    if (!canLicense(s)) return
+    $('terms').title =
+      'Keep the rights for 25% of this payment and earn license income every minute.'
+    $('terms').setAttribute('aria-pressed', String(s.license))
+    $('terms').textContent = s.license ? '☑ Keep rights' : '☐ Keep rights'
+    $('deal').textContent =
+      '−' +
+      money(Math.round((bill.net + bill.retained) * 0.25)) +
+      ' now · +' +
+      money(rent(makeProduct(bill))) +
+      '/min'
+  }
+  if (canLicense(s))
+    on('terms', () => {
+      s.license = !s.license
+      refreshInvoice()
+      dashboard()
+      save()
+    })
+  on('returnWork', closeModal)
+  on('ship', confirmShipping)
+  refreshInvoice()
+}
+function confirmShipping() {
+  if (s.phase !== 'review') return
+  closeModal()
+  const j = activeJob(s)
+  const oldHuman = human(s)
+  collect(s)
+  const report = ship(s, null)
+  if (s.phase !== 'end') customerFeedback(report)
+  achievements()
+  save()
+  beep(960, 0.24)
+  if (s.phase === 'end') return ending()
+  samples = [[performance.now(), s.total]]
+  expires = 0
+  render()
+  if (j.finale) {
+    // Persist the choice as pending so reloading cannot lose a promotion.
+
+    return promotion(j.rank)
+  }
+  memo(oldHuman)
+}
+function promotion(rank) {
+  show(
+    '<div class="label">Promotion · Level ' +
+      (rank + 2) +
+      '</div><h2>' +
+      ranks[rank + 1] +
+      '</h2><p>' +
+      [
+        'Campus IT bought your social network. They kept the cat GIFs.',
+        'The city runs on your code. Your first enterprise client wants it in a spreadsheet.',
+        'Your SaaS company has acquired a game studio. The roadmap is mostly dragons.',
+        'Your virtual economy is more stable than the real one. The central bank called.',
+        'The city can now govern itself. Earth is next.',
+      ][rank] +
+      '</p><p>Repeats can now earn ' +
+      ratingCap(s) +
+      '★. Choose a permanent studio policy.</p>' +
+      policies
+        .map(
+          ([name, perk], i) =>
+            '<button class="buy policy" id="policy' +
+            i +
+            '">' +
+            icon([4, 5, 3][i]) +
+            '<span>' +
+            name +
+            '</span><b class="mint">' +
+            perk +
+            '</b></button>',
+        )
+        .join(''),
+  )
+  policies.forEach((_, i) =>
+    on('policy' + i, () => {
+      s.policy[i]++
+      delete s.promoted
+      closeModal()
+      save()
+      render()
+      memo(human(s))
+    }),
+  )
+}
+function memo(oldHuman) {
+  const milestone = [75, 50, 25, 5]
+    .filter((n) => oldHuman <= n && !s['memo' + n])
+    .at(-1)
+  if (milestone) {
+    for (const n of [75, 50, 25, 5]) if (oldHuman <= n) s['memo' + n] = true
+    save()
+    show(
+      '<div class="label">Management memo · ' +
+        fmt(oldHuman) +
+        '% human</div><h2>' +
+        {
+          75: 'Great productivity!',
+          50: 'AI supervisor',
+          25: 'Calendar update',
+          5: 'Quick sync',
+        }[milestone] +
+        '</h2><p>' +
+        {
+          75: 'Keep it up. Your output is becoming completely independent of your presence.',
+          50: 'Your team now writes most of the code. Your new job is to supervise the people supervising it.',
+          25: 'We removed you from engineering meetings to give you more focus time.',
+          5: 'Please invite HR to your next performance review. No preparation needed.',
+        }[milestone] +
+        '</p>' +
+        btn('ok', 'Back to work'),
+      true,
+    )
+    on('ok', closeModal)
+  }
+}
+function restart(endingLog) {
+  awaySince = 0
+  s = { ...initial(), endingLog }
+  $('unlocks').replaceChildren()
+  $('requests').replaceChildren()
+  tab = 0
+  home()
+  menu.open = false
+  lastPaint = issueKey = flashText = ''
+  samples = []
+  expires = 0
+
+  $('issue').replaceChildren()
+  $('board').replaceChildren()
+  $('editor').querySelector('.pop')?.remove()
+  for (const b of keyList) b.classList.remove('down')
+  closeModal()
+  render()
+  save()
+  window.scrollTo(0, 0)
+}
+function ending() {
+  if (!s.ending) return finaleMenu()
+  if (s.ending === 'acquired') {
+    show(
+      '<div class="label">Acquisition</div><h2>Studio acquired</h2>' +
+        scoreHtml(s.offerCard ?? scorecard(s)) +
+        '<p>The board kept the code and the good chair. Return to finish the main story with your career and balance unchanged.</p>' +
+        btn('backEnding', 'Continue career', 'primary'),
+    )
+    on('backEnding', () => {
+      s.ending = null
+      s.phase = 'choose'
+      commitChange()
+    })
+    return
+  }
+  const story = stories[s.ending]
+  const seen = s.endingLog.filter((id) => id !== 'acquired').length
+  show(
+    '<div class="label">Career complete · ' +
+      seen +
+      (seen === 1 ? ' ending' : ' endings') +
+      ' seen</div><h2>' +
+      story[1] +
+      '</h2><p>' +
+      story[3] +
+      '</p>' +
+      scoreHtml(scorecard(s)) +
+      '<div class="credits">' +
+      pair('You', fmt(s.total - s.auto - s.ai - s.team)) +
+      pair('Team', fmt(s.team)) +
+      pair('AI prompts', fmt(s.ai)) +
+      pair('Agents', fmt(s.auto)) +
+      (s.products.length || s.passiveCash
+        ? pair('Portfolio income', money(s.passiveCash))
+        : '') +
+      pair('Bug deductions', '$' + fmt(s.lost)) +
+      pair('Final balance', money(s.cash)) +
+      '</div><p id="denied"></p>' +
+      btn('backEnding', 'Revisit decision', 'secondary') +
+      '<p></p><div class="row">' +
+      btn('past', 'History', 'secondary') +
+      btn('endHelp', 'Help', 'secondary') +
+      '</div>',
+  )
+  on('backEnding', () => {
+    s.ending = null
+    save()
+    ending()
+  })
+  on('past', historyScreen)
+  on('endHelp', showHelp)
+}
+on('log', historyScreen)
+function historyScreen() {
+  const time = s.history.reduce((sum, r) => sum + r.seconds, 0) + s.seconds
+  show(
+    '<div class="row historyHead"><h2>History</h2>' +
+      btn('ok', 'Close') +
+      '</div><p>' +
+      s.history.length +
+      ' shipped · ' +
+      clock(time) +
+      ' building · ' +
+      s.stars +
+      ' ★ from your best client ratings</p>' +
+      '<details><summary>Career stats</summary>' +
+      pair('Level ' + (level(s.job) + 1), ranks[level(s.job)]) +
+      pair('Lifetime lines', fmt(s.total)) +
+      pair('Current speed', short(benchmark() / 0.25) + '× starting speed') +
+      pair('Per press', Number(tapSize(s).toPrecision(4)) + ' lines') +
+      (s.phase === 'end' ? '' : pair('Bug risk', pc(risk(s)))) +
+      pair(
+        'Café menu at 2 taps/sec',
+        '24s → ' +
+          (6 / benchmark() < 0.01 ? '&lt;0.01' : fmt(6 / benchmark())) +
+          's',
+      ) +
+      (s.cancelled
+        ? pair('Abandoned work', short(s.cancelled) + ' lines')
+        : '') +
+      pair('Best 3-second average', short(s.peak) + ' lines/s') +
+      pair('Human-written', short(s.total - s.auto - s.ai) + ' lines') +
+      (s.up[2] ? pair('AI prompts', short(s.ai) + ' lines') : '') +
+      (s.up[3] ? pair('Agents', short(s.auto) + ' lines') : '') +
+      (s.products.length || s.passiveCash
+        ? pair('Portfolio income', money(s.passiveCash))
+        : '') +
+      pair('Bug deductions', '$' + fmt(s.lost), 'orange') +
+      '</details><h3>Invoices</h3><div id="archive">' +
+      s.history
+        .slice()
+        .reverse()
+        .map(
+          (r) =>
+            '<details class="entry"><summary>' +
+            projectIcons[r.job] +
+            jobs[r.job].name +
+            (r.repeat ? ' (repeat)' : '') +
+            ' · ' +
+            r.stars +
+            ' ★ · ' +
+            money(r.net) +
+            '<br><small>' +
+            fmt(r.lines ?? jobs[r.job].target) +
+            ' lines · ' +
+            fmt(r.bugs) +
+            ' bugs shipped · ' +
+            clock(r.seconds) +
+            '</small><br><small>' +
+            (r.shippedAt
+              ? new Date(r.shippedAt).toLocaleString()
+              : 'Date unavailable') +
+            '</small></summary>' +
+            billHtml(r) +
+            '</details>',
+        )
+        .join('') +
+      '</div>',
+    true,
+  )
+  on('ok', s.phase === 'end' ? ending : closeModal)
+  if (s.phase === 'end')
+    dialog.oncancel = (e) => {
+      e.preventDefault()
+      ending()
+    }
+}
+on('help', showHelp)
+function showHelp() {
+  show(
+    '<h2>Workstation</h2><p>Type or tap the keyboard to write lines. Keep typing to fix bugs or select Ship to review your pay.</p>' +
+      '<p>Your keyboard sets lines per press. The editor multiplies that amount. Each test upgrade reduces the chance of new bugs.</p>' +
+      '<p>Open bugs reduce pay and cost one star, down to 1★. Each star above the first adds 10% of the base fee. Select your payout for details.</p>' +
+      (s.job
+        ? '<p>Only stars above your best count. Each bug-free release helps your next attempt. Beat your record for 30% extra pay. The first four different projects you improve each bring equipment discounts one contract closer.</p>'
+        : '') +
+      '<p>Progress ' +
+      (storageOK ? 'saves locally.' : 'cannot be saved in this browser.') +
+      ' Menus pause coding. Work continues across tabs. Choose Work or press Escape to return. Orange dots mark available upgrades and incoming messages.</p>' +
+      '<div class="row">' +
+      btn('resetHelp', 'Reset progress', 'secondary') +
+      btn('ok', 'Got it') +
+      '</div>',
+    true,
+  )
+  on('resetHelp', askReset)
+  on('ok', s.phase === 'end' ? ending : closeModal)
+  if (s.phase === 'end')
+    dialog.oncancel = (e) => {
+      e.preventDefault()
+      ending()
+    }
+}
+on('sound', () => {
+  sound = !sound
+  beep(600)
+  render()
+  save()
+})
+let prev = performance.now(),
+  saved = prev
+setInterval(() => {
+  const now = performance.now(),
+    dt = Math.min(0.5, (now - prev) / 1000)
+  prev = now
+  const lastRun = s.lastMaintained
+  const paid = collect(s)
+  updateBotClock()
+  if (lastRun !== s.lastMaintained) {
+    const { id, gain } = s.lastMaintained
+    notice(jobs[id].name + ' · ' + (gain ? '+' + gain + '★' : 'Practice'))
+    if (s.phase !== 'end') render()
+    save()
+  }
+  if (paid) {
+    updateOffer()
+    $('cash').textContent = money(s.cash)
+    shop()
+    for (const button of $('specials').children) {
+      const i = Number(button.id.slice(4))
+      button.disabled = !offered(s, i) || s.cash < priceOf(s, i)
+    }
+    s.crew.forEach((c, i) => {
+      if ($('course' + i)) $('course' + i).disabled = s.cash < trainingFee(s)
+    })
+    if (
+      tab === 2 &&
+      !$('apps').hidden &&
+      s.products.some(
+        (p) =>
+          (p.outage || p.updates < 3) &&
+          s.cash >= upkeep(p) &&
+          !$('update' + p.id),
+      )
+    )
+      portfolio()
+    indicators()
+    save()
+  }
+  if (
+    document.hidden ||
+    resetDialog.open ||
+    menu.open ||
+    dialog.open ||
+    s.phase === 'end' ||
+    s.phase === 'choose'
+  )
+    return
+  if (s.phase === 'review' && !s.bugs) {
+    if (dirty) save()
+    dashboard()
+    return
+  }
+  const before = s.total,
+    bugs = s.bugs,
+    ai = s.ai
+  const couldPlan = planning(s)
+  tick(s, dt)
+  if (tab === 3 && !$('apps').hidden && couldPlan !== planning(s)) skillTree()
+  if ($('apps').hidden) {
+    outputFeedback(before, bugs, ai)
+    if (bugs > s.bugs) squash(bugs - s.bugs)
+  }
+  if (before !== s.total || bugs > s.bugs) flash()
+  update()
+  if (dirty && now - saved > 1000) {
+    save()
+    saved = now
+  }
+}, 150)
+resumeDesk()
+if (collect(s)) save()
+render()
+if (s.promoted != null) promotion(s.promoted)
+if (s.phase === 'end') ending()
+
+new ResizeObserver(room).observe(document.querySelector('.station'))
