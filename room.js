@@ -13,7 +13,14 @@ function layoutDesk() {
   const shelf = (w - kw) / 2 < kw * 0.245
   const spare = h - mh - kh
   const gap = Math.min(spare * 0.63, kw * (shelf ? 0.205 : 0.105))
-  const top = (spare - gap) * 0.57
+  // On portrait phones, move the whole desk down without stretching the cable.
+  const free = spare - gap
+  const portraitPhone = w <= 600 && h > w
+  const inset = portraitPhone
+    ? parseFloat(getComputedStyle(station).getPropertyValue('--gesture-inset')) || 0
+    : 0
+  const bottom = portraitPhone ? Math.min(free * 0.43, 26 + inset) : free * 0.43
+  const top = free - bottom
   const split = top + mh + 0.047 * mh
   const unit = Math.min(w / 240, mw / 167)
   const size = Math.min(kw * 0.094, shelf ? (gap - 0.047 * mh) * 0.88 : kh / 3)

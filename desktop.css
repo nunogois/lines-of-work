@@ -10,6 +10,7 @@ body {
   background: #211c32;
 }
 main .station {
+  --gesture-inset: env(safe-area-inset-bottom, 0px);
   height: 100vh;
   height: 100dvh;
   min-height: 320px;
