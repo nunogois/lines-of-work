@@ -369,7 +369,7 @@ function room() {
         s.up[1] +
         ' · −' +
         pc(1 - testRisk(s.up[1])) +
-        ' bug risk' +
+        ' bug risk · +' + testLines + ' test lines/press' +
         (s.up[1] >= 5 ? ' · +' + qualitySources(s).tests + '★' : ''),
       '<path fill="#242036" d="M2 1h14v16H2z"/><path fill="#61bd9a" d="M3 2h12v11H3z"/><path fill="#fff3cd" d="M4 14h11v2H4zM5 7h2v2h2V7h2V5h2v3h-2v2H9v2H7v-2H5z"/>',
     )

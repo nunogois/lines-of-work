@@ -131,6 +131,8 @@ function updateTeamStatus() {
   if (delegation(s) > 1) notes.push('Delegator +' + pc(delegation(s) - 1))
   if (s.synergies.relay)
     notes.push(relayBonus(s) ? 'No silos +' + pc(relayBonus(s)) : 'No silos inactive')
+  if (s.synergies.stack)
+    notes.push(stackBonus(s) ? 'Full stack +' + pc(stackBonus(s)) : 'Full stack inactive')
   if (royaltyBonus(s)) notes.push('Paid twice +' + pc(royaltyBonus(s)))
   const text = notes.join(' · ')
   if (text !== box.textContent) box.textContent = text
@@ -369,59 +371,12 @@ function news() {
         })
   })
 }
-function scorecard(s) {
-  const badges = badgeList(s)
-  const sum = (values) => values.reduce((n, x) => n + x, 0)
-  // The final handover has no repeat, so its best possible rating is five.
-  const parts = [
-    ['Contracts', s.job, jobs.length, 40],
-    ['Stars', s.stars, (jobs.length - 1) * 10 + 5, 30],
-    [
-      'Upgrade levels',
-      sum(s.up) + sum(s.perks),
-      sum(unlock.map((t) => t.length)) +
-        sum(research.map((t) => t.cost.length)),
-      20,
-    ],
-    [
-      'Achievements',
-      badges.filter(([earned, name]) => earned || s.badges.includes(name))
-        .length,
-      badges.length,
-      10,
-    ],
-  ]
-  const completion =
-    Math.floor(
-      sum(parts.map(([, n, max, weight]) => weight * Math.min(1, n / max))) *
-        100 +
-        1e-8,
-    ) / 100
-  const contracts =
-    s.history
-      .filter((r) => !r.repeat)
-      .slice(-5)
-      .reduce((sum, r) => sum + r.net, 0) * 5
-  const licenses = perMinute(s) * 60
-  const team = sum(s.crew.map((c) => (c.training ? 40000 : 20000)))
-  const base = s.cash + contracts + licenses + team
-  const bonus = Math.round((base * completion) / 100)
-  return {
-    parts,
-    completion,
-    cash: s.cash,
-    contracts,
-    licenses,
-    team,
-    bonus,
-    score: base + bonus,
-  }
-}
 function scoreHtml(card) {
   const dollars = (n) => '$' + fmt(n)
   return (
     '<section class="scorecard">' +
-    pair('Company score', dollars(card.score), 'mint') +
+    pair('Company value', money(card.score), 'mint') +
+    (card.elapsed != null ? pair('Time played', clock(card.elapsed)) : '') +
     pair('Completion', fmt(card.completion) + '%') +
     '<progress aria-label="Career completion" max="100" value="' +
     card.completion +
@@ -432,8 +387,15 @@ function scoreHtml(card) {
     pair('Last five new invoices × 5', dollars(card.contracts)) +
     pair('One hour of licenses', dollars(card.licenses)) +
     pair('Staff value', dollars(card.team)) +
+    (card.base != null ? pair('Adjusted value', dollars(card.base)) : '') +
     pair('Completion bonus', '+' + dollars(card.bonus), 'mint') +
-    '<p>Each hire adds $20K, or $40K with training. Completion adds the same percentage to your company value.</p>' +
+    (card.speedBonus != null ? pair('Pace bonus', '+' + dollars(card.speedBonus), 'mint') +
+      (card.mastery ? pair('Full stack', '+' + dollars(card.mastery), 'mint') : '') +
+      (card.hits ? pair(card.hits + ' correct reviews', '+' + dollars(card.reviewsBonus), 'mint') : '') +
+      (card.reach > 1 ? pair('Operating value', dollars(card.operatingValue)) +
+        pair('Market reach', '×' + fmt(card.reach), 'mint') +
+        '<p>Each new contract expands your market. Buyers multiply your operating value by your reach.</p>' : '') +
+      '<p>Cash and assets have diminishing returns. Faster delivery per new contract raises your pace bonus. Planning and team work count, including work done while away.</p>' : '') +
     card.parts
       .map(([label, , , weight]) => pair(label, weight + '%'))
       .join('') +
@@ -448,32 +410,32 @@ const stories = {
   acquired: [
     'Sell the studio',
     'Acquired',
-    'The offer matches your company score, including cash and a completion bonus. You can return and finish the main story.',
+    'The offer reflects market reach, assets, completion and delivery speed. You can return and finish the main story.',
     'You sold the code, the brand and the office chairs. You kept the rubber duck.',
   ],
   replaced: [
     'Hand over the code',
     'Position eliminated',
     'Deliver the system to management. They plan to automate your position.',
-    '“You shipped more lines than anyone in company history. We used them to train your replacement. Thanks for everything.”',
+    '“You wrote more lines than anyone in company history. We used them to train your replacement. Could you stay on the call a moment? It’s never fired anyone before.”',
   ],
   independent: [
     'Live on licenses',
     'Indie Legend',
     'Walk away with your portfolio. The studio keeps its defense contract.',
-    'You resigned before the review. Your own software covers the bills. On Monday your biggest customer requested a tiny change.',
+    'Your subscriptions cover the bills. On Monday you walk down to the café and teach the owner how to change the soup.',
   ],
   executive: [
     'Accept the CEO role',
     'Corporate Overlord',
     'Take the corner office and sign the order to replace your staff with automation.',
-    'You signed the layoffs. The board congratulated you on reducing headcount. Your next meeting has one attendee.',
+    'You sign the last layoff notice. Your calendar clears for the first time in years. A meeting appears. “Quick question,” from the board. HR is optional.',
   ],
   singularity: [
     'Transfer control to AI',
     'Singularity',
     'Give the autonomous agents final authority over the company and the planetary network.',
-    'The first autonomous board meeting lasted 0.003 seconds. The system acquired its parent company, abolished management and gave the duck a seat on the board.',
+    'After 0.003 seconds of deliberation the machines grant humanity a seat on the board. They ask for the little yellow one who listened.',
   ],
 }
 function confirmEnding(id) {
@@ -653,6 +615,11 @@ function letter(id, subject, body, read = false) {
   if (!s.letters.some((m) => m.id === id))
     s.letters.unshift({ id, subject, body, read })
 }
+function comboText(combo) {
+  return combo.bonus + (combo.id === 'stack' && revealedTool(s, 3)
+    ? ' A fully grown app, agents, a maintenance bot and an active policy add 50%.'
+    : '')
+}
 function synergyMail() {
   const next = nextCombo(s)
   if (next) letter('combo-' + next.id, 'Synergy · ' + next.name, next.body)
@@ -660,20 +627,20 @@ function synergyMail() {
   $('combos').hidden = !active.length
   $('comboTitle').textContent = 'Synergies · ' + active.length + ' unlocked'
   $('comboList').innerHTML = active
-    .map((c) => '<p><b>' + c.name + '</b><br>' + c.bonus + '</p>')
+    .map((c) => '<p><b>' + c.name + '</b><br>' + comboText(c) + '</p>')
     .join('')
 }
 function mailroom() {
   letter(
     'welcome',
-    'HR · Your first day',
-    'Type or tap the keyboard. When the code is done, keep typing to fix bugs or click Ship for your paycheck. We measure performance in lines of code. Please put each brace on its own line.',
+    'HR · We found a keyboard',
+    'According to the elders, people used to write code by hand. Type or tap the keyboard to try it. Once the code is done, keep typing to fix bugs or hit Ship to get paid. We pay by the line. Give those braces some room.',
   )
   if (s.job >= 1)
     letter(
       'practice',
       'Client · Just one tiny change',
-      'Ship without bugs to improve your next attempt. Only stars above your best count. The client calls this a tiny change because that makes it free. Accounting disagrees.',
+      'Ship without bugs to improve your next attempt. Only stars above your best count. The café would like to know if the menu could also take bookings, manage payroll and do Saturdays.',
     )
   if (points(s))
     letter(
@@ -703,7 +670,7 @@ function mailroom() {
     letter(
       'team',
       'HR · You have a direct report',
-      'Assign people in Studio. Your team works across tabs. Check each specialty before assigning a role. Shipping still needs your signature.',
+      'Assign people by specialty in Studio. They work across tabs. You still handle shipping. Your first hire is stuck on step one of the setup guide, “Ask Dave.” Who’s Dave?',
     )
   if (s.up[2])
     letter(
@@ -732,18 +699,18 @@ function mailroom() {
   for (const r of s.history)
     if (r.okr) {
       const quote = [
-        'You hit our lines-of-code OKR. We measured the same file before and after formatting. Incredible growth.',
-        'That last project is load-bearing. We learned this when someone unplugged your laptop.',
-        'Here’s the one that bites. Our dashboard counted deleted lines as negative productivity. Please revert the cleanup.',
-        'Let’s circle back in the retro. We used the retro to schedule a meeting about having fewer meetings.',
-        'We asked AI for a concise roadmap. Page 84 is especially concise.',
-        'We shipped ahead of schedule by changing what “shipped” means. Legal is updating “schedule”.',
-        'The board wanted a single source of truth. We now have three, for redundancy.',
-        'We replaced the staging environment with a feature flag called please.',
-        'Your code review was approved before you opened it. This is the velocity we talked about.',
-        'We achieved zero downtime by pausing the uptime monitor during deployments.',
-        'The agents voted to keep you in the loop. You are the loop.',
-        'We finally automated the quarterly review. You have been rated “undefined”.',
+        'Your café menu is still our most visited site. The owner wants to know how to change the soup.',
+        'Your social network just hit 1,000 users. We checked. It’s 12 people trying to remember how they signed up.',
+        'The new formatter puts each argument on a separate line. Best quarter we’ve ever had.',
+        'City Hall has gone paperless. Please print this email and bring it to the ceremony.',
+        'The meeting summarizer has saved us 400 hours. We’ve booked a day to discuss what to do with them.',
+        'Good news. We sold our first subscription to ourselves. Bad news. Nobody here can find Cancel.',
+        'The physics engine is ready. A tester put a bucket on a chair and left the solar system. Keep that build.',
+        'Your game has 40 hours of content. We timed it on a train with intermittent Wi-Fi.',
+        'We can read the café menu from orbit. Still Thursday’s soup.',
+        'The city runs on your code. We’ve moved your laptop off the windowsill.',
+        'The Mars crew found the instructions for changing the soup. They were in the README.',
+        'We’ve reached 100% planetary coverage. Please select your country from the dropdown.',
       ][Math.floor(r.job / 8)]
       letter(
         'bonus' + r.job,
@@ -771,7 +738,7 @@ function mailroom() {
             ? '<div class="comboMail"><div class="row briefHead"><h2 id="subject"></h2>' +
                 btn('ok', 'Close', 'secondary') +
                 '</div><p class="mint">' +
-                combo.bonus +
+                comboText(combo) +
                 '</p><small>' +
                 combo.parts +
                 '</small><p id="message"></p></div>'
@@ -793,38 +760,6 @@ function mailroom() {
   $('archive').hidden = !$('readMail').childElementCount
 }
 
-function badgeList(s) {
-  return [
-    [
-      s.history.some((r) => !r.bugs),
-      'Works on my machine',
-      'Ship a clean build',
-    ],
-    [
-      s.history.some((r) => r.repeat && r.earnedStars),
-      'Director’s cut',
-      'Beat a previous rating',
-    ],
-    [
-      s.history.some((r) => r.stars >= 5) ||
-        Object.values(s.maintenanceRuns).some((r) => r.stars >= 5),
-      'Five nines',
-      'Earn five stars on one delivery',
-    ],
-    [
-      s.history.some((r) => r.orderResults?.length >= 2),
-      'Out of office',
-      'Delegate two requests on one project',
-    ],
-    [s.products.length >= 3, 'Recurring meeting', 'Own three products at once'],
-    [
-      s.history.some((r) => r.stars === 10) ||
-        Object.values(s.maintenanceRuns).some((r) => r.stars === 10),
-      'Scope complete',
-      'Reach ten stars',
-    ],
-  ]
-}
 function achievements() {
   const badges = badgeList(s)
   const fresh = badges.filter(
@@ -868,11 +803,11 @@ function corner(id, label, subject, action) {
 const reviews = [
   [
     'I clicked Save. It saved the error message. I suppose that is technically correct.',
-    'Your help page says to contact the administrator. I am the administrator. Please advise.',
+    'Step 4 says to repeat steps 2 through 4. It’s getting late.',
     'My password needs a special character. Does the little spinning wheel count?',
     'I have a workaround. It involves a spreadsheet and the person you replaced.',
     'I found a shortcut to the desktop. Apparently every button does it.',
-    'The tutorial taught me how to restart. Good call.',
+    'Your documentation is excellent. Where do I download the version it’s for?',
     'I clicked Undo twice and now I work here.',
     'The loading bar hit 100%. We took a photo before it started again.',
     'I sent a screenshot to support. They sent it back with a red circle around the problem.',
@@ -887,9 +822,19 @@ const reviews = [
     'The button did exactly what it said. Please pass my compliments to whoever won that argument.',
     'We cancelled the onboarding webinar. People kept finishing before the presenter joined.',
     'It remembered my settings. I have worked here six years and my manager still calls me Greg.',
-    'My boss asked what the catch was. We are still looking.',
-    'The intern figured it out in a minute. We have promoted her to head of training.',
+    'Whoever wrote “this takes about a minute” in the guide, thank you. I used to restart it after thirty seconds.',
+    'The new guy got it running on his own. We’ve put his laptop somewhere safe.',
   ],
+]
+// One local voice per sentiment per chapter. Fall back to the general pool
+// once the player has heard it, without scheduling any extra mail.
+const localReviews = [
+  ['I asked my son to fix it. He says he goes to school with you.', 'My dad put a shortcut to it on his desktop. He moved the recycling bin to make room.'],
+  ['The name field won’t accept my surname. I’ve had it longer than you’ve had the company.', 'It works on the computer under the till. The man who installed it retired in 2006.'],
+  ['I invited a colleague and now she owns the company. How do I undo that?', 'I managed to cancel my free trial. I might actually sign up.'],
+  ['I turned the music off. Now I can hear how hard my laptop is trying.', 'I bought this for my kid. He can have a go when I’m finished.'],
+  ['We tried switching it off and on again. Sorry about Belgium.', 'The night shift asked us to leave it alone. That’s as close as they get to applause.'],
+  ['We’ve been locked out since the update. The reset code went to a phone on Earth.', 'My daughter called from Mars. For the first time we talked over each other. Thank you.'],
 ]
 function customerFeedback(report, random = Math.random) {
   const release = s.history.length
@@ -897,9 +842,13 @@ function customerFeedback(report, random = Math.random) {
     return
   const rating = Math.min(5, report.stars)
   const chance = report.bugs ? 0.07 + 0.06 * rating : 0.17 + 0.15 * rating
-  const pool = reviews[Number(random() < chance)]
+  const positive = Number(random() < chance)
+  const local = localReviews[jobs[report.job].rank][positive]
+  const pool = reviews[positive]
   const unseen = pool.filter((line) => !s.letters.some((m) => m.body === line))
-  const choices = unseen.length ? unseen : pool
+  const choices = s.letters.some(m => m.body === local)
+    ? (unseen.length ? unseen : pool)
+    : [local]
   letter(
     'customer' + release,
     'Customer feedback · ' + jobs[report.job].name,

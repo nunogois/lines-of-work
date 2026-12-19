@@ -189,6 +189,8 @@ try {
     if (data.s.riskSum != null && s.repeatId != null && s.phase === 'review')
       s.done = activeJob(s).target
     migrateBuild(s)
+    if (data.s.playSeconds == null)
+      s.playSeconds = s.history.reduce((sum, r) => sum + (r.seconds || 0), s.seconds || 0)
     const oldRoles = s.staff.flatMap((count, i) => Array(count).fill(i))
     s.crew.forEach((c, i) => (c.role ??= oldRoles[i] ?? 0))
     migrateSales(s)
@@ -222,7 +224,9 @@ function leaveDesk() {
 }
 function resumeDesk() {
   if (!awaySince || document.hidden) return
+  const before = s.seconds
   advanceAway(s, (Date.now() - awaySince) / 1000)
+  s.playSeconds += s.seconds - before
   awaySince = 0
   samples = []
   prev = performance.now()
@@ -429,6 +433,7 @@ on('cancelReset', () => resetDialog.close())
 on('confirmReset', () => {
   resetDialog.close()
   restart([])
+  showTitle()
 })
 document.addEventListener('keydown', (e) => {
   if (resetDialog.open) return
@@ -466,6 +471,21 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault()
   type(e.code)
 })
+// A few handwritten comments on first contracts only.
+const sourceNotes = new Map([
+  ['Café Menu Page', 'soup is hardcoded'],
+  ['Lost & Found Board', 'TODO explain this'],
+  ['Shift Planner', 'TODO handle Sundays'],
+  ['Parking Meter', 'round up. always.'],
+  ['Meeting Summarizer', 'return "no decision"'],
+  ['Cloud Drive', 'backup of backup'],
+  ['Cozy Farm', 'do not round cows'],
+  ['Open World RPG', 'door is load-bearing'],
+  ['Robot Warehouse', 'forklift has admin'],
+  ['Robot Parliament', 'await majority()'],
+  ['Mars Habitat', 'do not pause on blur'],
+  ['Human Override', 'deprecated'],
+])
 function editor(j) {
   const fn = j.name.replace(/[^A-Za-z]/g, '')
   const written = s.done + (s.phase === 'review' ? s.found - s.bugs : 0)
@@ -521,6 +541,11 @@ function editor(j) {
         : i >= s.done && s.phase === 'review'
           ? 'test("fix #' + (i - s.done + 1) + '", ' + method + ');'
           : samples[(seed >>> 13) % samples.length]
+    if (i === 1 && (s.phase !== 'review' || s.done > i)) {
+      if (s.repeatId == null && sourceNotes.has(j.name)) str = '// ' + sourceNotes.get(j.name)
+      if (s.repeatId != null && s.history.length && !s.history.some(r => r.repeat))
+        str = '// git blame: you'
+    }
     if (i === written)
       str = str.slice(
         0,
@@ -584,12 +609,13 @@ function shop() {
           : ''
     const effect = [
       'Base ' +
-        (n ? short(keyboard(n)) : '0.125') +
+        short(manualBase(s)) +
         ' → ' +
-        short(keyboard(n + 1)) +
+        short(manualBase(next)) +
         ' lines/press' +
         automatic,
-      '−6% bug risk' + ([4, 10].includes(n) ? ' · +1★ quality' : ''),
+      '−6% bug risk' + (!n ? ' · +' + testLines + ' test lines/press' : '') +
+        ([4, 10].includes(n) ? ' · +1★ quality' : ''),
       '+' + short(burstSize(next) - burstSize(s)) + ' lines / 8 presses',
       '+' + short(passive(next) - passive(s)) + ' lines/sec',
       '+' +
@@ -701,6 +727,7 @@ function selectTab(i) {
   if (i === 3) skillTree()
   if (i === 5 && !$('apps').hidden) $('unlocks').replaceChildren()
   if (i === 4) {
+    updateOffer()
     if (!$('apps').hidden) $('requests').replaceChildren()
     issueKey = null
     issue()
@@ -850,6 +877,8 @@ function ordersPanel() {
     '</div><p>' +
     descriptions[s.orders + 1] +
     '</p>' +
+    (delegated(s) ? '<button class="small" id="keepReviews">' +
+      (s.keepReviews ? '☑' : '☐') + ' Answer code reviews myself</button>' : '') +
     rulePanel() +
     note
   )
@@ -942,15 +971,108 @@ function studio() {
       studio()
       save()
     }
+  if ($('keepReviews')) {
+    $('keepReviews').setAttribute('aria-pressed', String(s.keepReviews))
+    on('keepReviews', () => {
+      s.keepReviews = !s.keepReviews
+      studio()
+      issue()
+      save()
+    })
+  }
   updateBotClock()
   employees()
   updateTeamStatus()
 }
+function showQuestion(q) {
+  const name = activeJob(s).name
+  const perks = '+' + money(q.reward) + ' on delivery · +' + short(q.lines) +
+    ' clean lines' + (s.audited ? '' : ' · Free audit')
+  const heading = '<div class="row briefHead"><h2>' + name + '</h2>' +
+    btn('laterBrief', 'Close', 'secondary') + '</div>'
+  show(heading + '<p>' + q.prompt + '</p>' +
+    '<small>Correct · ' + perks + '. No penalty for a miss.</small>' +
+    q.choices.map((choice, i) =>
+      '<button class="choice" id="answer' + i + '">' + choice + '</button>'
+    ).join(''), true)
+  on('laterBrief', closeModal)
+  q.choices.forEach((choice, i) => on('answer' + i, () => {
+    const id = 'review-' + s.history.length + '-' + s.cancelled
+    const result = decision(s, i)
+    if (!result) return closeModal()
+    const title = result.correct
+      ? 'Correct'
+      : 'No change to your fee'
+    const solution = q.choices[q.correct]
+    letter(id, name + ' · Code review', q.prompt + ' ' + solution + '. ' +
+      q.explanation + ' ' + (result.correct ? perks : title) + '.', true)
+    mailroom()
+    update()
+    save()
+    if (result.correct) beep(800)
+    show('<div class="row briefHead"><h2>' + title + '</h2></div>' +
+      (result.correct ? '<small>' + perks + '</small>' : '') +
+      '<p><b class="mint">' + solution + '</b></p><p>' + q.explanation + '</p>' +
+      btn('doneReview', 'Back to work', 'primary'), true)
+    on('doneReview', () => { closeModal(); home() })
+  }))
+}
+// Same decisions, different clients. Keep the options and their effects literal.
+const clientLines = [
+  {
+    0: '“Can it work offline? Mum needs the phone.”',
+    2: '“I clicked twice. The second time was to show you what happened the first time.”',
+    5: '“Can you finish it by Monday? I told my teacher I made it.”',
+    7: '“Can it say Saving? I keep clicking it again.”',
+  },
+  {
+    0: '“We lose Wi-Fi every time the microwave starts. Lunch is our busiest hour.”',
+    1: '“Could we get a dashboard I can read from the other end of the shop?”',
+    3: '“We put the mockup on the flyers. Please don’t move anything.”',
+    6: '“Can you put the old menu back? The instructions are laminated.”',
+  },
+  {
+    1: '“Can you graph how often the team looks at the graphs?”',
+    3: '“The mockup sold. How much to make the buttons work?”',
+    4: '“Can you call it an agent? There’s no budget for a dropdown.”',
+    5: '“Small scheduling issue. The launch party has started.”',
+  },
+  {
+    0: '“People want to play single-player alone. Even when our servers are down.”',
+    2: '“Double-clicking duplicates items. Players have asked us to take our time.”',
+    6: '“Players keep opening the shop by mistake. Design is thrilled. Support is not.”',
+    7: '“By the time the tip loads I’m already dead.”',
+  },
+  {
+    1: '“The mayor wants a live map. Could his street be a bit greener?”',
+    2: '“We pressed Dispatch twice. How do we wave the second one off?”',
+    4: '“The AI wrote our incident report. Could we get it to wait until after the incident?”',
+    6: '“Please move the big red button away from Print.”',
+  },
+  {
+    0: '“We lose signal behind the Moon. Apparently it does that every orbit.”',
+    3: '“The treaty includes a screenshot. That’s the spec.”',
+    5: '“Please deploy before the satellite goes out of range. You have nine minutes.”',
+    7: '“It says 4 minutes remaining. Is that in our frame of reference?”',
+  },
+]
+const requestLabels = [
+  'Offline access', 'Dashboard changes', 'Double-click bug', 'Approve the prototype',
+  'Add an AI option', 'Rush delivery', 'Menu changes', 'Loading screen',
+]
+function clientSubject(state, brief = options(state)) {
+  const kind = state.requests?.[state.event]?.kind ?? 0
+  const local = clientLines[activeJob(state).rank][kind]
+  const showLocal = kind !== 4 || revealedTool(state, 3)
+  for (const line of [showLocal && local, brief.title])
+    if (line && !state.letters.some(m => m.subject.endsWith(' · ' + line))) return line
+  return kind === 4 && !revealedTool(state, 2) ? 'Update the help page' : requestLabels[kind]
+}
 let issueKey = ''
 function issue() {
-  const key = available(s)
-    ? [s.history.length, s.repeatId, s.cancelled, s.event].join()
-    : ''
+  const ready = available(s)
+  const requestId = [s.history.length, s.repeatId, s.cancelled, s.event].join()
+  const key = ready ? [requestId, delegated(s), s.keepReviews].join() : ''
   const stats = () => {
     if (key && $('briefStats'))
       $('briefStats').textContent =
@@ -968,11 +1090,15 @@ function issue() {
     $('issue').innerHTML = ''
     return
   }
-  const { title, choices } = options(s)
-  if (s.notifiedRequest !== key) {
-    s.notifiedRequest = key
-    if (($('apps').hidden || tab !== 4) && !(s.skills[3] && s.orders >= 0))
-      corner('requests', 'New request · ' + activeJob(s).name, title, () => {
+  const question = questionFor(s)
+  const brief = question || options(s)
+  const title = question ? 'Code review · ' + question.prompt : clientSubject(s, brief)
+  const choices = brief.choices
+  if (s.notifiedRequest !== requestId && (question || !delegated(s))) {
+    s.notifiedRequest = requestId
+    if ($('apps').hidden || tab !== 4)
+      corner('requests', (question ? 'Code review · ' : 'New request · ') + activeJob(s).name,
+        question ? question.prompt : title, () => {
         $('tabs').children[4].click()
         $('brief')?.click()
       })
@@ -983,6 +1109,7 @@ function issue() {
   stats()
   on('brief', () => {
     if (!available(s)) return
+    if (question) return showQuestion(questionFor(s))
     const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal } =
       options(s)
     const baseline = forecast(s)
@@ -1492,6 +1619,7 @@ function billHtml(r, preview = false) {
         ? pair('1 in 3 chance of +1★', '+' + money(r.betaPossible), 'mint')
         : '') +
     pair('Gross fee', '$' + fmt(r.gross)) +
+    (r.reviewBonus ? pair('Code review', '+$' + fmt(r.reviewBonus), 'mint') : '') +
     (r.salesBonus
       ? pair('Sales bonus', '+$' + fmt(r.salesBonus), 'mint')
       : '') +
@@ -1630,11 +1758,11 @@ function promotion(rank) {
       ranks[rank + 1] +
       '</h2><p>' +
       [
-        'Campus IT bought your social network. They kept the cat GIFs.',
+        'Campus IT bought your social network. Your first support ticket is from the dean. He wants to know who made the poll.',
         'You can now hire developers in Upgrades. HR has issued you a second calendar.',
-        'Your SaaS company has acquired a game studio. The roadmap is mostly dragons.',
-        'Your virtual economy is more stable than the real one. The central bank called.',
-        'The city can now govern itself. Earth is next.',
+        'You bought a game studio. Your first dungeon has 12 rooms, 11 skeletons and a battle pass.',
+        'The central bank wants your game economist. Bread has cost three gold for 400 years.',
+        'The city now runs itself. Someone clicked “Apply to all”. You’re going to space.',
       ][rank] +
       '</p><p>Repeats can now earn ' +
       ratingCap(s) +
@@ -1678,14 +1806,16 @@ function memo(oldHuman) {
         '% human</div><h2>' +
         {
           75: 'Great productivity!',
-          50: 'AI supervisor',
+          50: s.up[2] || s.up[3] ? 'AI supervisor' : 'New responsibilities',
           25: 'Calendar update',
           5: 'Quick sync',
         }[milestone] +
         '</h2><p>' +
         {
           75: 'Keep it up. Your output is becoming completely independent of your presence.',
-          50: 'Your team now writes most of the code. Your new job is to supervise the people supervising it.',
+          50: s.up[3]
+            ? 'An agent opened a pull request, reviewed it and approved it. Could you click Merge? We need a name for the incident report.'
+            : 'Your team now writes most of the code. Your new job is to explain why it takes so long.',
           25: 'We removed you from engineering meetings to give you more focus time.',
           5: 'Please invite HR to your next performance review. No preparation needed.',
         }[milestone] +
@@ -1724,7 +1854,7 @@ function ending() {
     show(
       '<div class="label">Acquisition</div><h2>Studio acquired</h2>' +
         scoreHtml(s.offerCard ?? scorecard(s)) +
-        '<p>The board kept the code and the good chair. Return to finish the main story with your career and balance unchanged.</p>' +
+        '<p>The buyer has renamed your studio a “family” and changed the locks. You can return with your career and balance unchanged.</p>' +
         btn('backEnding', 'Continue career', 'primary'),
     )
     on('backEnding', () => {
@@ -1786,8 +1916,10 @@ function historyScreen() {
       ' ★ from your best client ratings</p>' +
       '<details><summary>Career stats</summary>' +
       pair('Level ' + (level(s.job) + 1), ranks[level(s.job)]) +
+      pair('Time played', clock(s.playSeconds)) +
+      (s.reviewHits ? pair('Correct reviews', s.reviewHits) : '') +
       pair('Lifetime lines', fmt(s.total)) +
-      pair('Current speed', short(benchmark() / 0.25) + '× starting speed') +
+      pair('Current speed', short(benchmark() / (2 * keyboard(0))) + '× starting speed') +
       pair('Base per press', Number(tapSize(s).toPrecision(4)) + ' lines') +
       (s.phase === 'end' ? '' : pair('Bug risk', pc(risk(s)))) +
       pair(
@@ -1857,7 +1989,7 @@ function showHelp() {
         : '') +
       '<p>Progress ' +
       (storageOK ? 'saves locally.' : 'cannot be saved in this browser.') +
-      ' Menus pause coding. Work continues across tabs. Choose Work or press Escape to return. Orange dots mark available upgrades and incoming messages.</p>' +
+      ' Menus pause coding. Your score rewards faster deliveries. Planning and background work count toward time played. Work continues across tabs. Choose Work or press Escape to return. Orange dots mark available upgrades and incoming messages.</p>' +
       '<div class="row">' +
       btn('resetHelp', 'Reset progress', 'secondary') +
       btn('ok', 'Got it') +
@@ -1885,6 +2017,15 @@ setInterval(() => {
   const now = performance.now(),
     dt = Math.min(0.5, (now - prev) / 1000)
   prev = now
+  // Foreground planning counts from the first press through the last shipment.
+  if (!document.hidden && s.phase !== 'end' && (s.taps || s.total)) {
+    const second = Math.floor(s.playSeconds)
+    s.playSeconds += dt
+    if (second !== Math.floor(s.playSeconds)) {
+      if (menu.open || tab === 4) updateOffer()
+      if (second % 10 === 9) save()
+    }
+  }
   const lastRun = s.lastMaintained
   const paid = collect(s)
   updateBotClock()
@@ -1953,6 +2094,7 @@ setInterval(() => {
 resumeDesk()
 if (collect(s)) save()
 render()
+if (!s.taps && !s.total && !s.job && !s.history.length && s.phase === 'build') showTitle()
 if (s.promoted != null) promotion(s.promoted)
 if (s.phase === 'end') ending()
 

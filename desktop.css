@@ -2135,3 +2135,55 @@ dialog .small {
   opacity: .48;
   cursor: default;
 }
+
+/* Attract screen */
+#crt { position: relative; }
+#crt:has(#titleScreen:not([hidden])) > :is(header,#windows,#dock) {visibility:hidden}
+#titleScreen {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border:0;
+  border-radius:0;
+  padding:0;
+  box-shadow:none;
+  outline:none;
+  cursor:pointer;
+  background:linear-gradient(#0d172b,#14323c 54%,#306262 78%,#ee926f);
+  container-type:size;
+  font-family:monospace;
+  color:#fff6db;
+  touch-action:manipulation;
+}
+#titleScreen::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:repeating-linear-gradient(#0000 0 2px,#0001 2px 3px);
+  box-shadow:inset 0 0 5cqh #0009;
+}
+#titleScreen svg {position:absolute;shape-rendering:crispEdges}
+#titleScreen .sky {inset:0;width:100%;height:100%}
+#titleScreen .wordmark {left:6%;width:88%;height:51%;top:7%;filter:drop-shadow(0 0 2cqh #68f6cb33)}
+#titleScreen span {
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  white-space:nowrap;
+  line-height:1.2;
+  text-shadow:0 2px #122032;
+}
+#titleScreen .tagline {top:61%;font-size:min(3.9cqw,5.3cqh);font-weight:bold}
+#titleScreen .startPrompt {
+  top:76%;font-size:min(4cqw,5cqh);color:#afffda;
+  font-weight:bold;text-transform:uppercase;letter-spacing:.07em;
+  background:#101f33;padding:.45em .9em;
+  box-shadow:0 0 0 1px #5ead9e,0 .25em #121b31;
+}
+.startPrompt::before {content:'▶ ';color:#ffb378}
+@media (prefers-reduced-motion:no-preference) {
+  #titleScreen .twinkle,.startPrompt::before {animation:titleBlink 1.4s steps(2) infinite alternate}
+  #titleScreen .twinkle:nth-child(odd) {animation-delay:-1.3s}
+}
+@keyframes titleBlink {to {opacity:.15}}
