@@ -333,6 +333,10 @@ function start(s, id) {
   s.repeatId = id === s.job ? null : id
   s.revisionTarget = s.repeatId == null ? null : revisionSize(s, id)
   s.license = canLicense(s) && s.keepRights
+  // Stable across reloads and restarts. Repeats always have an audit opportunity.
+  const slot = (s.history.length * 7 + id * 10) % 12
+  s.requestLimit =
+    s.repeatId == null && s.job > 3 && slot === 0 ? 0 : slot < 5 ? 1 : 2
   s.phase = 'build'
   return true
 }
@@ -381,7 +385,11 @@ const enabledRule = (s, id) =>
 function delegatedChoice(s) {
   if (enabledRule(s, 'guard') && s.bugs >= s.done * density(s) * 0.65) return 1
   const choice =
-    s.orders === 3 ? (!s.audited && quality(s) < 5 ? 1 : 2) : s.orders
+    s.orders === 3
+      ? !s.audited && forecast(s, 1).stars > forecast(s).stars
+        ? 1
+        : 2
+      : s.orders
   if (choice === 2 && enabledRule(s, 'bid') && options(s).premium < s.rushFloor)
     return 0
   return choice
@@ -571,11 +579,16 @@ function invoice(s, betaStar = false) {
   const payroll = Math.round(fee * payrollRate(s))
   const fraction = s.bugs / (target * density(s))
   const previous = s.repeatId == null ? 0 : bestRating(s, s.repeatId)
-  const baseStars = Math.min(5, quality(s) + Number(s.audited))
+  // Practice and the audit stack independently once a repeat qualifies.
+  const base = quality(s)
+  const cap = s.repeatId == null ? 5 : ratingCap(s)
+  const clean = Math.min(cap, previous >= 5 && base === 5 ? previous + 1 : base)
+  const auditStar = Number(s.audited && clean < cap)
+  // An audit can also qualify a four-star build for an existing high record.
   const potential =
-    previous >= 5 && baseStars === 5
-      ? Math.min(ratingCap(s), previous + 1)
-      : baseStars
+    previous >= 5 && base === 4 && auditStar
+      ? Math.min(cap, previous + 1)
+      : clean + auditStar
   const stars = Math.max(1, potential - Number(s.bugs > 0)) + Number(betaStar)
   const bonus = Math.round(
     fee * ((stars - 1) * 0.1 + (stars >= 5 && s.skills[1] >= 4 ? 0.7 : 0)),
@@ -599,6 +612,7 @@ function invoice(s, betaStar = false) {
     bonus,
     certified: stars >= 5 && s.skills[1] >= 4,
     stars,
+    auditStar,
     potential: potential + Number(betaStar),
     improvement,
     net: earned - retained,
@@ -760,7 +774,7 @@ function available(s) {
     s.phase === 'build' &&
     s.job >= 3 &&
     s.event < 2 &&
-    (!s.followUpAt || delegated(s)) &&
+    (delegated(s) || (!s.followUpAt && s.event < (s.requestLimit ?? 2))) &&
     s.done / activeJob(s).target >= [0.33, 0.68][s.event]
   )
 }
@@ -790,7 +804,7 @@ function decision(s, i, random = Math.random) {
   if (!available(s) || ![0, 1, 2].includes(i)) return
   const { lines, reuseRisk, audit, cut, premium } = options(s)
   s.event++
-  if (s.event === 1 && !delegated(s)) s.followUpAt = s.seconds + 12
+  if (s.event === 1 && !delegated(s)) s.followUpAt = s.seconds + 24
   if (i === 0) write(s, lines, null, random, reuseRisk)
   if (i === 1) {
     s.bugs = Math.floor(s.bugs * (1 - audit / 100))
@@ -880,6 +894,7 @@ function ship(s, policy = 0, random = Math.random) {
     seconds: 0,
     event: 0,
     followUpAt: 0,
+    requestLimit: 2,
     idle: 0,
     orderResults: [],
     extraDeal: 0,
@@ -974,6 +989,7 @@ function abandon(s) {
     sales: 0,
     event: 0,
     followUpAt: 0,
+    requestLimit: 2,
     idle: 0,
     orderResults: [],
     extra: 0,

@@ -999,6 +999,7 @@ function issue() {
     const { lines, reuseRisk, audit, cut, premium } = options(s)
     const baseline = forecast(s)
     const forecasts = choices.map((_, i) => forecast(s, i))
+    const best = s.repeatId == null ? 0 : bestRating(s, s.repeatId)
     const fixed = s.bugs - Math.floor(s.bugs * (1 - audit / 100))
     const expected = Math.round(lines * reuseRisk)
     const effects = [
@@ -1013,7 +1014,9 @@ function issue() {
       ([
         fixed ? 'Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs') : '',
         forecasts[1].stars > baseline.stars
-          ? '+' + (forecasts[1].stars - baseline.stars) + '★'
+          ? best
+            ? 'Boost rating'
+            : '+' + (forecasts[1].stars - baseline.stars) + '★'
           : '',
       ]
         .filter(Boolean)
@@ -1041,7 +1044,9 @@ function issue() {
         short(s.bugs) +
         ' bugs · ' +
         money(invoice(s).net) +
-        ' now</p><small>Estimates with all bugs fixed</small>' +
+        ' now</p><small>With all bugs fixed' +
+        (best ? ' · Best so far ' + best + '★' : '') +
+        '</small>' +
         choices
           .map(
             (name, i) =>
@@ -1053,7 +1058,11 @@ function issue() {
               effects[i] +
               '</small></span><b>' +
               forecasts[i].stars +
-              '★ · ' +
+              '★' +
+              (best && forecasts[i].stars > best
+                ? ' (+' + (forecasts[i].stars - best) + ')'
+                : '') +
+              ' · ' +
               money(forecasts[i].net) +
               '</b></button>',
           )
@@ -1102,6 +1111,8 @@ on('reward', () => {
   if (!['build', 'review'].includes(s.phase)) return
   const bill = shippingQuote(s)
   const { practice, tests, skills } = qualitySources(s)
+  const repeatBonus =
+    bill.potential - Number(!!bill.betaStar) - bill.auditStar - quality(s)
   const appliedPractice = Math.min(practice, 4 - tests - skills)
   show(
     '<h2>Project rating</h2>' +
@@ -1111,13 +1122,8 @@ on('reward', () => {
         : '') +
       (tests ? pair('Test suite', '+' + tests + '★') : '') +
       (skills ? pair('Quality skills', '+' + skills + '★') : '') +
-      (s.audited && quality(s) < 5 ? pair('Audit', '+1★') : '') +
-      (bill.potential - Number(!!bill.betaStar) > 5
-        ? pair(
-            'Repeat bonus',
-            '+' + (bill.potential - Number(!!bill.betaStar) - 5) + '★',
-          )
-        : '') +
+      (repeatBonus ? pair('Repeat bonus', '+' + repeatBonus + '★') : '') +
+      (bill.auditStar ? pair('Audit', '+1★') : '') +
       (bill.betaStar
         ? pair('Beta testers', '+1★', 'mint')
         : bill.betaPossible != null
