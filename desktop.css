@@ -1305,8 +1305,43 @@ dialog .small {
   white-space: nowrap;
   flex: 1;
 }
+#older small {
+  display: block;
+  margin-bottom: 0.2em;
+  color: #b4d2c6;
+  font-size: 0.85em;
+}
 #older strong {
   color: var(--mint);
+}
+#board #repeat {
+  min-height: 44px;
+  background: #ffca84;
+  border-color: #ffe0ad;
+  color: var(--ink);
+  box-shadow: 0 2px #82522e;
+}
+#board #repeat b {
+  margin: 0 0 0.25em;
+}
+#board #repeat b span {
+  font-size: 1.15em;
+}
+#repeatQuote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1em 0.7em;
+}
+#repeatQuote > span {
+  white-space: nowrap;
+}
+#board #repeat small {
+  display: block;
+  margin-top: 0.3em;
+}
+#board #repeat:active {
+  background: #f5b96d;
+  box-shadow: none;
 }
 #older .projectIcon {
   margin: 0;
@@ -1516,7 +1551,7 @@ dialog .small {
 #board .receipt b {
   white-space: nowrap;
 }
-#work .projectLines {
+:is(#work, .briefStats) .projectLines {
   background: #153e35;
   border: 1px solid #477f69;
   color: #9bf3c6;
@@ -1526,7 +1561,7 @@ dialog .small {
   height: 1.25em;
   flex: none;
 }
-#work .buildStats .projectBugs {
+:is(#work .buildStats, .briefStats) .projectBugs {
   color: #ffb19d;
   border: 1px solid #a15e54;
   background: #462e31;
@@ -1822,27 +1857,139 @@ dialog .small {
   border-radius: 6px;
 }
 #inbox button.small:hover,
-#modal .choice:hover {
+#inbox button.small:focus-visible {
   background: #27514a;
+  border-color: #9bf3c6;
 }
-#modal .choice {
+#inbox button.small:focus-visible,
+#modal .choice:focus-visible {
+  outline: 2px solid #9bf3c6;
+  outline-offset: -3px;
+}
+#inbox .briefEntryHeader,
+.briefProjectName {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  text-align: left;
-  gap: 0.65em;
-  color: #edffeb;
-  border-color: #47736a;
-  padding: 0.7em 0.25em;
-  font: inherit;
+  gap: 0.45em;
 }
-#modal .choice b {
+#inbox .briefEntryHeader {
+  justify-content: space-between;
+  color: #b4d2c6;
+}
+.briefProjectName .projectIcon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  margin: 0;
+}
+.briefEntryTitle {
+  display: block;
+  margin: 0.3em 0 0.5em;
+  color: #edffeb;
+  line-height: 1.35;
+}
+.briefProject {
+  margin-block: 0.65em;
+  padding: 0.55em 0.7em;
+  background: #102422;
+  border: 1px solid #365c54;
+  border-radius: 6px;
+  font-size: 0.87em;
+}
+.briefProject .briefStats {
+  margin-top: 0.35em;
+}
+.briefStats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em;
+  font-size: clamp(11px, 1.6vh, 13px);
+  font-variant-numeric: tabular-nums;
+}
+.briefStats > span {
+  padding: 0.2em 0.55em;
+  border-radius: 999px;
+  font-weight: bold;
+  line-height: 1.2;
   white-space: nowrap;
 }
-#modal .choice small {
-  display: block;
-  color: #b4d2c6;
+.briefRating {
+  background: #443824;
+  border: 1px solid #82693c;
+  color: #ffe091;
+}
+.briefPayout {
+  background: #153e35;
+  border: 1px solid #477f69;
+  color: #9bf3c6;
+}
+.briefChoices {
+  display: grid;
+  gap: 0.45em;
+  margin-block: 0.5em;
+}
+#modal .choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55em;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.55em 0.7em;
+  border: 1px solid #477f69;
+  border-radius: 6px;
+  background: #1b3d39;
+  color: #edffeb;
+  text-align: left;
+  font: inherit;
+  line-height: 1.3;
+}
+#modal .choice:has(.choiceOutcome) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+#modal .choice:hover,
+#modal .choice:focus-visible {
+  background: #27514a;
+  border-color: #9bf3c6;
+}
+#modal .choiceCopy strong,
+#inbox .briefEntryTitle {
+  font: inherit;
+  font-weight: bold;
+}
+.choiceEffects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.18em 0.55em;
   margin-top: 0.3em;
+}
+#modal .choiceEffects small {
+  border-inline-start: 1px solid #477f69;
+  padding-inline-start: 0.4em;
+  color: #b4d2c6;
+  font-size: 0.88em;
+}
+#modal .choice:active,
+#apps .product .actions button:active {
+  background: #326159;
+  color: #edffeb;
+}
+.choiceArrow {
+  color: #9bf3c6;
+  font-size: 1.35em;
+  line-height: 1;
+}
+.choiceOutcome {
+  justify-content: end;
+}
+.briefBaseline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.65em;
+  color: #b4d2c6;
+  font-size: 0.85em;
 }
 #board .releaseNews {
   display: flex;
@@ -1884,17 +2031,29 @@ dialog .small {
   font-size: clamp(12px, 1.8vh, 17px);
 }
 #modal:has(.briefHead) p {
-  font-size: clamp(11px, 1.65vh, 16px);
+  font-size: clamp(12px, 1.8vh, 16px);
   margin: 0.6em 0;
+}
+#modal .briefPrompt {
+  color: #edffeb;
+}
+#modal .briefNote {
+  color: #b4d2c6;
+}
+#modal .mailMessage {
+  line-height: 1.55;
+  max-width: 62ch;
 }
 @media (max-width: 520px), (max-height: 520px) {
   #modal:has(.briefHead) {
     padding: 7px 10px;
   }
   #modal .choice {
-    padding: 0.42em 0.15em;
-    gap: 0.45em;
-    line-height: 1.1;
+    padding: 0.45em 0.55em;
+  }
+  .choiceOutcome {
+    flex-direction: column;
+    align-items: flex-end;
   }
   #modal .briefHead button {
     padding: 5px;
@@ -1918,12 +2077,7 @@ dialog .small {
   display: grid;
   gap: 0.45em;
 }
-#inbox #briefStats {
-  display: block;
-  padding: 0.4em;
-  color: #aacbc0;
-}
-#inbox #readMail button {
+#inbox #readMail button:not(:hover, :focus-visible) {
   background: transparent;
   color: #b5cbc5;
 }
@@ -2008,8 +2162,17 @@ dialog .small {
 #unlocks {
   top: 3%;
 }
-#requests {
+#requests,
+#actionFeedback {
   bottom: 3%;
+}
+#actionFeedback {
+  left: 1.6%;
+  right: auto;
+  max-width: min(45%, 25em);
+}
+#actionFeedback b {
+  white-space: normal;
 }
 .corner > * {
   display: block;

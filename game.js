@@ -44,7 +44,7 @@ function beep(freq, duration = 0.045) {
     gain = context.createGain()
   osc.type = 'triangle'
   osc.frequency.value = freq
-  gain.gain.value = 0.08
+  gain.gain.value = 0.12
   gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration)
   osc.connect(gain).connect(context.destination)
   osc.start()
@@ -137,7 +137,7 @@ const key = 'linesOfWork2',
   dialog = $('modal')
 let awaySince = 0,
   s = initial(),
-  sound = false,
+  sound = true,
   context,
   tab = 0,
   dirty = false,
@@ -197,7 +197,7 @@ try {
     if (s.leader === 1 && s.done && !s.startRoles)
       s.startRoles = s.crew.map(c => c.role)
     delete s.riskSum
-    sound = data.sound
+    sound = data.sound ?? sound
   }
 } catch {
   storageOK = false
@@ -984,17 +984,62 @@ function studio() {
   employees()
   updateTeamStatus()
 }
+function briefChoice(id, label, effects = [], outcome = '') {
+  return (
+    '<button type="button" class="choice" id="' + id + '">' +
+    '<span class="choiceCopy"><strong>' + label + '</strong>' +
+    (effects.length
+      ? '<span class="choiceEffects">' +
+        effects.map((effect) => '<small>' + effect + '</small>').join('') +
+        '</span>'
+      : '') +
+    '</span>' + outcome +
+    '<span class="choiceArrow" aria-hidden="true">›</span></button>'
+  )
+}
+function briefOutcome(stars, net, best = 0) {
+  return (
+    '<span class="briefStats choiceOutcome"><span class="briefRating">' +
+    stars + '★' + (best && stars > best ? ' (+' + (stars - best) + ')' : '') +
+    '</span><span class="briefPayout">' + money(net) + '</span></span>'
+  )
+}
+function briefProjectName() {
+  const job = activeJob(s)
+  return projectIcons[s.repeatId ?? s.job] + '<span>' + job.name + '</span>'
+}
+function briefProjectStats() {
+  const job = activeJob(s)
+  return [
+    short(s.done) + ' / ' + short(job.target) + ' lines',
+    short(s.bugs) + (s.bugs === 1 ? ' bug' : ' bugs'),
+  ]
+}
+function briefProject() {
+  const [lines, bugs] = briefProjectStats()
+  return (
+    '<div class="briefProject"><div class="briefProjectName">' +
+    briefProjectName() +
+    '</div><div class="briefStats"><span class="projectLines">' + lines +
+    '</span><span class="projectBugs">' + bugs +
+    '</span><span class="briefPayout">' + money(invoice(s).net) +
+    ' now</span></div></div>'
+  )
+}
 function showQuestion(q) {
   const name = activeJob(s).name
   const perks = '+' + money(q.reward) + ' on delivery · +' + short(q.lines) +
     ' clean lines' + (s.audited ? '' : ' · Free audit')
-  const heading = '<div class="row briefHead"><h2>' + name + '</h2>' +
+  const heading = '<div class="row briefHead"><h2>Code review</h2>' +
     btn('laterBrief', 'Close', 'secondary') + '</div>'
-  show(heading + '<p>' + q.prompt + '</p>' +
-    '<small>Correct · ' + perks + '. No penalty for a miss.</small>' +
-    q.choices.map((choice, i) =>
-      '<button class="choice" id="answer' + i + '">' + choice + '</button>'
-    ).join(''), true)
+  show(
+    heading + briefProject() + '<p class="briefPrompt">' + q.prompt + '</p>' +
+    '<p class="briefNote">Correct answer earns ' + perks + '. No penalty for a miss.</p>' +
+    '<div class="briefChoices">' +
+    q.choices.map((choice, i) => briefChoice('answer' + i, choice)).join('') +
+    '</div>',
+    true,
+  )
   on('laterBrief', closeModal)
   q.choices.forEach((choice, i) => on('answer' + i, () => {
     const id = 'review-' + s.history.length + '-' + s.cancelled
@@ -1074,14 +1119,11 @@ function issue() {
   const requestId = [s.history.length, s.repeatId, s.cancelled, s.event].join()
   const key = ready ? [requestId, delegated(s), s.keepReviews].join() : ''
   const stats = () => {
-    if (key && $('briefStats'))
-      $('briefStats').textContent =
-        short(s.done) +
-        ' / ' +
-        short(activeJob(s).target) +
-        ' lines · ' +
-        short(s.bugs) +
-        ' bugs'
+    const briefStats = $('briefStats')
+    if (!key || !briefStats) return
+    const values = briefProjectStats()
+    for (const [i, pill] of Array.from(briefStats.children).entries())
+      if (pill.textContent !== values[i]) pill.textContent = values[i]
   }
   if (key === issueKey) return stats()
   issueKey = key
@@ -1092,7 +1134,7 @@ function issue() {
   }
   const question = questionFor(s)
   const brief = question || options(s)
-  const title = question ? 'Code review · ' + question.prompt : clientSubject(s, brief)
+  const title = question ? question.prompt : clientSubject(s, brief)
   const choices = brief.choices
   if (s.notifiedRequest !== requestId && (question || !delegated(s))) {
     s.notifiedRequest = requestId
@@ -1104,8 +1146,12 @@ function issue() {
       })
   }
   $('issue').innerHTML =
-    btn('brief', activeJob(s).name + ' · ' + title + ' ↗') +
-    '<small id="briefStats"></small>'
+    '<button type="button" id="brief" class="small briefEntry" aria-haspopup="dialog">' +
+    '<span class="briefEntryHeader"><span class="briefProjectName">' +
+    briefProjectName() + '</span><span aria-hidden="true">↗</span></span>' +
+    '<strong class="briefEntryTitle">' + title + '</strong>' +
+    '<span class="briefStats" id="briefStats"><span class="projectLines"></span>' +
+    '<span class="projectBugs"></span></span></button>'
   stats()
   on('brief', () => {
     if (!available(s)) return
@@ -1117,82 +1163,50 @@ function issue() {
     const best = s.repeatId == null ? 0 : bestRating(s, s.repeatId)
     const fixed = s.bugs - Math.floor(s.bugs * (1 - audit / 100))
     const expected = Math.round(lines * reuseRisk)
+    const auditEffects = [
+      s.skills[0] >= 4 && !s.audited ? 'Overclock +45% at normal risk' : '',
+      shield ? '−' + shield + '% risk on new lines' : '',
+      fixed ? 'Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs') : '',
+      forecasts[1].stars > baseline.stars
+        ? best
+          ? 'Boost rating'
+          : '+' + (forecasts[1].stars - baseline.stars) + '★'
+        : '',
+    ].filter(Boolean)
     const effects = [
-      '+' +
-        short(lines) +
-        ' lines · ' +
-        (cost
-          ? 'No new bugs · −' + cost + '% fee'
+      [
+        '+' + short(lines) + ' lines',
+        cost
+          ? 'No new bugs'
           : expected
-            ? 'May add about ' +
-              short(expected) +
-              (expected === 1 ? ' bug' : ' bugs')
-            : 'May add bugs'),
-      ([
-        s.skills[0] >= 4 && !s.audited ? 'Overclock +45% at normal risk' : '',
-        shield ? '−' + shield + '% risk on new lines' : '',
-        fixed ? 'Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs') : '',
-        forecasts[1].stars > baseline.stars
-          ? best
-            ? 'Boost rating'
-            : '+' + (forecasts[1].stars - baseline.stars) + '★'
-          : '',
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'No improvement') +
-        (cut ? ' · −' + cut + '% fee' : ' · free'),
+            ? 'May add about ' + short(expected) + (expected === 1 ? ' bug' : ' bugs')
+            : 'May add bugs',
+        ...(cost ? ['−' + cost + '% fee'] : []),
+      ],
+      [
+        ...(auditEffects.length ? auditEffects : ['No improvement']),
+        cut ? '−' + cut + '% fee' : 'Free',
+      ],
       cleanDeal
-        ? '+' + premium + '% fee only if bug-free'
-        : '+' +
-          (premium + (s.synergies.rush && !s.pressure ? 7 : 0)) +
-          '% fee · +' +
-          (s.skills[2] >= 4 ? 10 : 35) +
-          '% bug risk on new lines',
+        ? ['+' + premium + '% fee only if bug-free']
+        : [
+            '+' + (premium + (s.synergies.rush && !s.pressure ? 7 : 0)) + '% fee',
+            '+' + (s.skills[2] >= 4 ? 10 : 35) + '% bug risk on new lines',
+          ],
     ]
     show(
-      '<div class="row briefHead"><h2>' +
-        title +
-        '</h2>' +
+      '<div class="row briefHead"><h2>Client request</h2>' +
         btn('laterBrief', 'Close', 'secondary') +
-        '</div>' +
-        '<p>' +
-        activeJob(s).name +
-        ' · ' +
-        short(s.done) +
-        '/' +
-        short(activeJob(s).target) +
-        ' lines · ' +
-        short(s.bugs) +
-        ' bugs · ' +
-        money(invoice(s).net) +
-        ' now</p><small>With all bugs fixed' +
+        '</div>' + briefProject() + '<p class="briefPrompt">' + title +
+        '</p><p class="briefNote">Projections assume all bugs are fixed' +
         (best ? ' · Best so far ' + best + '★' : '') +
-        '</small>' +
-        choices
-          .map(
-            (name, i) =>
-              '<button class="choice" id="pick' +
-              i +
-              '"><span>' +
-              name +
-              '<small>' +
-              effects[i] +
-              '</small></span><b>' +
-              forecasts[i].stars +
-              '★' +
-              (best && forecasts[i].stars > best
-                ? ' (+' + (forecasts[i].stars - best) + ')'
-                : '') +
-              ' · ' +
-              money(forecasts[i].net) +
-              '</b></button>',
-          )
-          .join('') +
-        '<p>Without changes · ' +
-        baseline.stars +
-        '★ · ' +
-        money(baseline.net) +
-        '</p>',
+        '</p><div class="briefChoices">' +
+        choices.map((name, i) =>
+          briefChoice('pick' + i, name, effects[i],
+            briefOutcome(forecasts[i].stars, forecasts[i].net, best)),
+        ).join('') +
+        '</div><div class="briefBaseline"><span>Without changes</span>' +
+        briefOutcome(baseline.stars, baseline.net) + '</div>',
       true,
     )
     on('laterBrief', closeModal)
@@ -1203,7 +1217,7 @@ function issue() {
         letter(
           'brief' + s.history.length + '-' + s.event + '-' + s.cancelled,
           activeJob(s).name + ' · ' + title,
-          'You chose ' + name + '. ' + effects[i],
+          'You chose ' + name + '. ' + effects[i].join(' · '),
           true,
         )
         decision(s, i)
@@ -1213,6 +1227,7 @@ function issue() {
         outputFeedback(linesBefore, before, s.ai)
         if (s.bugs < before) squash(before - s.bugs)
         beep(530)
+        corner('actionFeedback', 'Request handled', name)
         update()
         save()
       }),
@@ -1396,9 +1411,11 @@ function pickRepeat(selected, select) {
     .map((_, i) => playerRepeat(i))
     .reverse()
   show(
-    '<div class="historyHead"><div class="row"><h2>Repeat a project</h2>' +
+    '<div class="historyHead"><div class="row"><h2>Choose a past project</h2>' +
       btn('ok', 'Close') +
-      '</div><small>Beat your best for extra stars and +' + (s.synergies.royalties ? 55 : 30) + '% base pay.' +
+      '</div><small>Replay a shipped project for another payout. ' +
+      'Beat its best rating to earn extra stars and ' +
+      (s.synergies.royalties ? 55 : 30) + '% more base pay.' +
       (s.skills[1] >= 2
         ? ' Beta testers may add 1★ if you match or beat your best with no bugs.'
         : '') +
@@ -1500,27 +1517,29 @@ function board() {
     const { job, best, stars, net, chance } = playerRepeat(id)
     $('older').value = id
     $('older').innerHTML =
-      projectIcons[id] + '<span>' + job.name + '</span><strong>▾</strong>'
+      projectIcons[id] + '<span><small>Past project</small>' + job.name +
+      '</span><strong aria-hidden="true">▾</strong>'
     $('older').setAttribute(
       'aria-label',
-      'Choose previous project · ' + job.name,
+      'Choose a past project. Selected: ' + job.name,
     )
-    $('repeat').innerHTML =
-      '<b>Repeat · Est. ' +
-      money(net) +
-      '</b>' +
-      short(job.target) +
-      ' lines · Best ' +
-      best +
-      '★' +
+    const repeat = $('repeat')
+    repeat.setAttribute('aria-label', 'Replay ' + job.name)
+    repeat.setAttribute('aria-describedby', 'repeatQuote repeatRating')
+    repeat.innerHTML =
+      '<b><span aria-hidden="true">↻</span> Replay project</b>' +
+      '<span id="repeatQuote"><span>' + short(job.target) +
+      ' lines</span> <span>Est. payout ' + money(net) +
+      '</span></span><small id="repeatRating">Best ' + best + '★' +
       (stars > best
-        ? ' · Clean +' + (stars - best) + '★'
+        ? ' · Bug-free: +' + (stars - best) + '★'
         : best === ratingCap(s)
-          ? ' · Max'
+          ? ' · Rank limit'
           : chance
             ? ''
-            : ' · Practice') +
-      (chance === 1 ? ' · Bonus included' : chance ? ' · 1 in 3 for +1★' : '') + termLabel(id)
+            : ' · Clean runs build practice') +
+      (chance === 1 ? ' · Bonus included' : chance ? ' · 1 in 3 for +1★' : '') +
+      '</small>' + termLabel(id)
   }
   on('older', () => pickRepeat(id, refresh))
   refresh(id)

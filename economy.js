@@ -1290,7 +1290,7 @@ function ship(s, policy = 0, random = Math.random) {
     if (report.retained) s.products.push(makeProduct(report))
     s.job++
     if (s.job >= 7 && s.job % 4 === 3 && !s.headline && s.job < jobs.length) {
-      const type = Math.floor(random() * 4)
+      const type = Math.floor(random() * (s.crew.length ? 4 : 3))
       const app = s.products.find((p) => !p.outage && p.age >= 3)
       if (type === 0 && app) {
         app.outage = true

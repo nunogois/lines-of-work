@@ -240,9 +240,18 @@ function portfolio() {
   s.products.forEach((p) => {
     if ($('update' + p.id))
       on('update' + p.id, () => {
-        productAction(s, p.id, 'update')
+        const restoring = p.outage
+        const usersBefore = p.users
+        if (!productAction(s, p.id, 'update')) return
         render()
         save()
+        beep(630, 0.15)
+        corner(
+          'actionFeedback',
+          jobs[p.id].name + (restoring ? ' restored' : ' grew'),
+          (restoring ? '' : '+' + fmt(p.users - usersBefore) + ' users · ') +
+            money(rent(p)) + ' / min',
+        )
       })
     if ($('sell' + p.id))
       on('sell' + p.id, () =>
@@ -251,8 +260,14 @@ function portfolio() {
           'The buyer gets all future revenue. Selling this product also removes it from your independent portfolio.',
           'Sell',
           () => {
-            productAction(s, p.id, 'sell')
+            if (!productAction(s, p.id, 'sell')) return
             commitChange()
+            beep(630, 0.15)
+            corner(
+              'actionFeedback',
+              jobs[p.id].name + ' sold',
+              '+' + money(Math.round(p.users * 0.25)),
+            )
           },
         ),
       )
@@ -348,11 +363,11 @@ function news() {
         title +
         '</h2>' +
         btn('laterNews', 'Close', 'secondary') +
-        '</div><p>' +
+        '</div><p class="briefPrompt">' +
         copy +
-        '</p><div class="row">' +
-        (first ? btn('eventA', first, 'primary') : '') +
-        btn('eventB', second, 'secondary') +
+        '</p><div class="briefChoices">' +
+        (first ? briefChoice('eventA', first) : '') +
+        briefChoice('eventB', second) +
         '</div>',
       true,
     )
@@ -368,6 +383,13 @@ function news() {
           )
           respond(s, id === 'eventA')
           commitChange()
+          corner(
+            'actionFeedback',
+            title,
+            e.type === 0 && id === 'eventB'
+              ? 'Restore the product from Portfolio'
+              : id === 'eventA' ? first : second,
+          )
         })
   })
 }
@@ -742,7 +764,9 @@ function mailroom() {
                 '</p><small>' +
                 combo.parts +
                 '</small><p id="message"></p></div>'
-            : '<h2 id="subject"></h2><p id="message"></p>' + btn('ok', 'Close'),
+            : '<div class="row briefHead"><h2 id="subject"></h2>' +
+                btn('ok', 'Close', 'secondary') +
+                '</div><p class="mailMessage" id="message"></p>',
           true,
         )
         $('subject').textContent = unlocked
