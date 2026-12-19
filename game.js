@@ -166,7 +166,7 @@ try {
       s.perks[0] = Math.max(s.perks[0], s.duck || 0)
     }
     s.perks[8] ??= 0
-    s.letters = s.letters.filter((m) => m.id !== 'flags')
+    s.letters = s.letters.filter((m) => m.id !== 'flags' && m.id !== 'profiler')
     const oldTeamMail = s.letters.find((m) => m.id === 'team')
     if (oldTeamMail)
       oldTeamMail.body =
@@ -189,6 +189,9 @@ try {
     migrateBuild(s)
     const oldRoles = s.staff.flatMap((count, i) => Array(count).fill(i))
     s.crew.forEach((c, i) => (c.role ??= oldRoles[i] ?? 0))
+    migrateSales(s)
+    if (s.leader === 1 && s.done && !s.startRoles)
+      s.startRoles = s.crew.map(c => c.role)
     delete s.riskSum
     sound = data.sound
   }
@@ -263,7 +266,7 @@ const on = (id, fn) =>
     fn()
   })
 const clock = (n) => Math.floor(n / 60) + 'm ' + Math.floor(n % 60) + 's'
-// Native modal dialogs keep focus trapping, but are positioned on the glass.
+// Pause the monitor and keyboard only. Desk tools stay inspectable.
 function fitDialogs() {
   const bounds = $('crt').getBoundingClientRect()
   const root = document.documentElement.style
@@ -279,12 +282,16 @@ function show(html, escape = false) {
   dialog.oncancel = (e) => {
     if (!escape) e.preventDefault()
   }
-  if (!dialog.open) dialog.showModal()
+  if (!dialog.open) {
+    $('monitor').inert = $('keyboard').inert = true
+    dialog.show()
+  }
   dialog.scrollTop = 0
   dialog.tabIndex = -1
   dialog.focus()
 }
 function closeModal() {
+  $('monitor').inert = $('keyboard').inert = false
   dialog.close()
   dialog.replaceChildren()
   document.activeElement.blur()
@@ -423,6 +430,12 @@ on('confirmReset', () => {
 })
 document.addEventListener('keydown', (e) => {
   if (resetDialog.open) return
+  if (dialog.open && e.key === 'Escape') {
+    e.preventDefault()
+    if (dialog.dispatchEvent(new Event('cancel', { cancelable: true })))
+      closeModal()
+    return
+  }
   if (menu.open && e.key === 'Escape') {
     menu.open = false
     return
@@ -560,15 +573,23 @@ function shop() {
       price = shopPrice(s, i),
       next = { ...s, up: s.up.slice() }
     next.up[i]++
+    const autoGain = i === 0 || i === 5 ? passive(next) - passive(s) : 0
+    const automatic =
+      autoGain > 0
+        ? ' · +' + short(autoGain) + ' auto lines/s'
+        : s.up[4]
+          ? ' · Faster team builds'
+          : ''
     const effect = [
       'Base ' +
         (n ? short(keyboard(n)) : '0.125') +
         ' → ' +
         short(keyboard(n + 1)) +
-        ' lines/press',
+        ' lines/press' +
+        automatic,
       '−6% bug risk' + ([4, 10].includes(n) ? ' · +1★ quality' : ''),
       '+' + short(burstSize(next) - burstSize(s)) + ' lines / 8 presses',
-      '+' + short((agentWork(n + 1) - agentWork(n)) * power(s)) + ' lines/sec',
+      '+' + short(passive(next) - passive(s)) + ' lines/sec',
       '+' +
         short(engineerRate(s)) +
         ' lines/s · ' +
@@ -576,13 +597,13 @@ function shop() {
         '–' +
         pc(wage(s, 0)) +
         ' payroll',
-      'Keyboard ×' + (1 + 0.125 * n) + ' → ×' + (1 + 0.125 * (n + 1)),
-      '+12% base fix speed' +
-        (s.up[4] || s.up[3] ? ' · +4% automatic lines after 5s idle' : ''),
+      'Keyboard ×' + editorBoost(n) + ' → ×' + editorBoost(n + 1) + automatic,
+      '+12% base fix speed',
       'Lines written ×' +
         fmt(serverBoost(n)) +
         ' → ×' +
-        fmt(serverBoost(n + 1)),
+        fmt(serverBoost(n + 1)) +
+        ' · +5% automatic lines after 5s idle',
     ][i]
     // Compare with the first quote seen for this exact tier, including AI repricing.
     if (Number.isFinite(price) && eligible(s, i) && s.listPrices[i]?.tier !== n)
@@ -591,7 +612,7 @@ function shop() {
     const locked = !eligible(s, i)
     b.disabled = locked || s.cash < price || (i === 4 && s.phase === 'review')
     b.style.order = [0, 1, 5, 6, 4, 2, 3, 7][i]
-    b.hidden = locked && !n
+    b.hidden = locked && (!n || (i === 4 && s.job < unlock[4][0]))
     const maxed = !Number.isFinite(price)
     const waitForJob = i === 4 && s.phase === 'review'
 
@@ -704,8 +725,8 @@ function rulePanel() {
   const current = activeRules(s)
   const labels = {
     bid: [
-      'Minimum rush fee',
-      'Reuse code instead of rushing below the selected fee.',
+      'Minimum client bonus',
+      'Take extra lines if the bonus is below this amount.',
     ],
     guard: [
       'Bug check',
@@ -788,16 +809,16 @@ function ordersPanel() {
       '<p>Unlock Delegation in Specializations to automate Inbox requests.</p>' +
       note
     )
-  const idle = { ...s, phase: 'build', idle: 6, boost: 0 }
+  const idle = { ...s, phase: 'build', idle: 6, boost: 0, coaching: 0 }
   const rate = passive(idle) + (s.skills[3] >= 3 ? idleBurst(s) / 6 : 0)
   const descriptions = [
     'Choose each request yourself.',
     s.skills[0] >= 2
-      ? 'Reuse code at normal bug risk.'
-      : 'Reuse code for more lines at higher bug risk.',
-    'Cut bugs on both requests. Only the first audit can add a star.',
-    'Take both rush fees. Bug risk rises each time.',
-    'Audit for an extra star, then take the rush fee.',
+      ? 'Favor extra lines. Reused code has normal bug risk.'
+      : 'Favor extra lines. Some shortcuts cost money.',
+    'Prioritize fixes and prevention. One audit star per job.',
+    'Take rush fees or bonuses for zero bugs.',
+    'Audit if it adds a star. Otherwise take the fee.',
   ]
   return (
     pair('After 5s idle', short(rate) + ' lines/s avg.') +
@@ -810,7 +831,7 @@ function ordersPanel() {
     '<p>Inbox orders · <span id="handled">' +
     s.orderResults.length +
     '</span> handled</p><div class="switch orders">' +
-    ['Manual', 'Reuse', 'Audit', 'Rush', 'Stars first']
+    ['Manual', 'Speed', 'Quality', 'Fees', 'Stars first']
       .map(
         (label, i) =>
           '<button id="order' +
@@ -839,7 +860,7 @@ function studio() {
       ? 'Payroll ' +
         pc(payrollRate(s)) +
         (s.skills[3] >= 2 ? ' (30% off)' : '') +
-        ' · Sales billed per line'
+        ' · <span id="salesStatus"></span>'
       : 'No employees') +
     '</p>' +
     ordersPanel() +
@@ -884,14 +905,16 @@ function studio() {
           : '') +
         '</small>'
       : '') +
+    (s.leader != null ? '<small class="mint" id="teamStatus"></small>' : '') +
     '<div id="roster"></div>' +
     pair(
       'Human contribution',
       '<span id="studioHuman">' + pc(human(s) / 100) + '</span>',
     ) +
+    (s.leader != null ? '<p><b>' + leadership[s.leader].join('</b> · ') + '</p>' : '') +
     policies
       .map(([name, perk], i) =>
-        s.policy[i] ? pair(name, perk + ' × ' + s.policy[i]) : '',
+        s.policy[i] ? '<p><b>' + name + (s.policy[i] > 1 ? ' × ' + s.policy[i] : '') + '</b> · ' + perk + '</p>' : '',
       )
       .join('')
   modes.forEach(
@@ -919,46 +942,9 @@ function studio() {
     }
   updateBotClock()
   employees()
+  updateTeamStatus()
 }
 let issueKey = ''
-const situations = [
-  [
-    'The client wants a demo',
-    'Reuse an old build',
-    'Audit the demo',
-    'Charge for early access',
-  ],
-  [
-    'The launch is trending',
-    'Reuse a template',
-    'Audit the release',
-    'Offer a paid tier',
-  ],
-  [
-    'A dependency changed',
-    'Reuse a library',
-    'Audit the update',
-    'Charge for the update',
-  ],
-  [
-    'An investor dropped by',
-    'Reuse the demo',
-    'Audit the demo',
-    'Charge for a rush demo',
-  ],
-  [
-    'The client wants a change',
-    'Reuse a template',
-    'Audit the changes',
-    'Charge for overtime',
-  ],
-  [
-    'Release day approaches',
-    'Reuse a module',
-    'Audit the code',
-    'Sell priority access',
-  ],
-]
 function issue() {
   const key = available(s)
     ? [s.history.length, s.repeatId, s.cancelled, s.event].join()
@@ -980,8 +966,7 @@ function issue() {
     $('issue').innerHTML = ''
     return
   }
-  const [title, ...choices] =
-    situations[(s.job * 2 + s.event + level(s.job)) % situations.length]
+  const { title, choices } = options(s)
   if (s.notifiedRequest !== key) {
     s.notifiedRequest = key
     if (($('apps').hidden || tab !== 4) && !(s.skills[3] && s.orders >= 0))
@@ -996,7 +981,8 @@ function issue() {
   stats()
   on('brief', () => {
     if (!available(s)) return
-    const { lines, reuseRisk, audit, cut, premium } = options(s)
+    const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal } =
+      options(s)
     const baseline = forecast(s)
     const forecasts = choices.map((_, i) => forecast(s, i))
     const best = s.repeatId == null ? 0 : bestRating(s, s.repeatId)
@@ -1006,12 +992,16 @@ function issue() {
       '+' +
         short(lines) +
         ' lines · ' +
-        (expected
-          ? 'May add about ' +
-            short(expected) +
-            (expected === 1 ? ' bug' : ' bugs')
-          : 'May add bugs'),
+        (cost
+          ? 'No new bugs · −' + cost + '% fee'
+          : expected
+            ? 'May add about ' +
+              short(expected) +
+              (expected === 1 ? ' bug' : ' bugs')
+            : 'May add bugs'),
       ([
+        s.skills[0] >= 4 && !s.audited ? 'Overclock +45% at normal risk' : '',
+        shield ? '−' + shield + '% risk on new lines' : '',
         fixed ? 'Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs') : '',
         forecasts[1].stars > baseline.stars
           ? best
@@ -1022,11 +1012,13 @@ function issue() {
         .filter(Boolean)
         .join(' · ') || 'No improvement') +
         (cut ? ' · −' + cut + '% fee' : ' · free'),
-      '+' +
-        (premium + (s.synergies.rush && !s.pressure ? 4 : 0)) +
-        '% fee · +' +
-        (s.skills[2] >= 4 ? 10 : 35) +
-        '% bug risk on new lines',
+      cleanDeal
+        ? '+' + premium + '% fee only if bug-free'
+        : '+' +
+          (premium + (s.synergies.rush && !s.pressure ? 7 : 0)) +
+          '% fee · +' +
+          (s.skills[2] >= 4 ? 10 : 35) +
+          '% bug risk on new lines',
     ]
     show(
       '<div class="row briefHead"><h2>' +
@@ -1136,7 +1128,10 @@ on('reward', () => {
         ? '<p>After 5★, each clean five-star repeat adds one star up to your rank limit of '
         : '<p>Current rating limit ') +
       ratingCap(s) +
-      '★. Each extra star pays 10% of the base fee. A higher rating on a repeat pays another 30%.</p>' +
+      '★. Each extra star pays ' + (bill.term === 3 ? 20 : 10) +
+      '% of the base fee. A higher rating on a repeat pays another ' +
+      (s.synergies.royalties ? 55 : 30) + '%.</p>' +
+      termLabel(s.repeatId) +
       btn('ok', 'Close'),
     true,
   )
@@ -1197,7 +1192,7 @@ function dashboard() {
     $('reviewShip').textContent = 'Ship ' + money(bill.net)
   }
   $('rate').textContent = passive(s) ? short(passive(s)) + ' auto/s' : ''
-  $('keyboard').classList.toggle('turbo', s.boost > 0 && (!ready || s.bugs > 0))
+  $('keyboard').classList.toggle('turbo', (s.boost > 0 || s.coaching > 0) && (!ready || s.bugs > 0))
   const now = performance.now()
   if (samples.at(-1)?.[1] !== s.total) samples.push([now, s.total])
   while (samples.length > 1 && samples[1][0] < now - 3000) samples.shift()
@@ -1236,10 +1231,18 @@ function dashboard() {
     ].join()
     editor(j)
   }
+  if (tab === 1 && !$('apps').hidden) {
+    updateSales()
+    updateTeamStatus()
+  }
   if ($('handled')) $('handled').textContent = s.orderResults.length
   if ($('studioHuman')) $('studioHuman').textContent = pc(human(s) / 100)
   issue()
   indicators()
+}
+function termLabel(id) {
+  const text = terms[clientTerm(s, id)]
+  return text ? '<small style="display:block;color:inherit">' + text + '</small>' : ''
 }
 function playerRepeat(id) {
   const preview = repeatPreview(s, id)
@@ -1266,7 +1269,7 @@ function pickRepeat(selected, select) {
   show(
     '<div class="historyHead"><div class="row"><h2>Repeat a project</h2>' +
       btn('ok', 'Close') +
-      '</div><small>Beat your best for extra stars and +30% base pay.' +
+      '</div><small>Beat your best for extra stars and +' + (s.synergies.royalties ? 55 : 30) + '% base pay.' +
       (s.skills[1] >= 2
         ? ' Beta testers may add 1★ if you match or beat your best with no bugs.'
         : '') +
@@ -1297,7 +1300,7 @@ function pickRepeat(selected, select) {
           : stars <= best
             ? ' · Finish clean to build practice'
             : '') +
-        '</small></span><b>' +
+        '</small>' + termLabel(id) + '</span><b>' +
         money(net) +
         (stars > best
           ? '<small class="mint">+' + (stars - best) + '★</small>'
@@ -1359,7 +1362,8 @@ function board() {
     money(nextBill.net) +
     ' · ' +
     nextBill.stars +
-    '★' +
+    '★' + termLabel(null) +
+    (referenceReady(s) ? '<small style="display:block;color:inherit">Reference · +75% output</small>' : '') +
     '</button>' +
     '<div class="rerun"><button id="older" aria-haspopup="dialog"></button><button id="repeat"></button></div></div>'
   const refresh = (chosen) => {
@@ -1387,7 +1391,7 @@ function board() {
           : chance
             ? ''
             : ' · Practice') +
-      (chance === 1 ? ' · Bonus included' : chance ? ' · 1 in 3 for +1★' : '')
+      (chance === 1 ? ' · Bonus included' : chance ? ' · 1 in 3 for +1★' : '') + termLabel(id)
   }
   on('older', () => pickRepeat(id, refresh))
   refresh(id)
@@ -1456,9 +1460,12 @@ function orderSummary(results = []) {
   return (
     '<div class="orderSummary">' +
     results
-      .map(({ choice, lines, fixed, feeChange }) => {
+      .map(({ choice, lines, fixed, feeChange, guarantee }) => {
         if (choice === 0)
-          return pair('Delegated reuse', short(lines) + ' lines')
+          return pair(
+            'Extra lines',
+            '+' + short(lines) + (feeChange ? ' · ' + feeChange + '% fee' : ''),
+          )
         if (choice === 1)
           return pair(
             'Delegated audit',
@@ -1467,6 +1474,7 @@ function orderSummary(results = []) {
               ' bugs' +
               (feeChange ? ' · −' + Math.abs(feeChange) + '%' : ''),
           )
+        if (guarantee) return ''
         return pair('Delegated rush', '+' + feeChange + '% fee')
       })
       .join('') +
@@ -1482,8 +1490,17 @@ function billHtml(r, preview = false) {
         ? pair('1 in 3 chance of +1★', '+' + money(r.betaPossible), 'mint')
         : '') +
     pair('Gross fee', '$' + fmt(r.gross)) +
+    (r.salesBonus
+      ? pair('Sales bonus', '+$' + fmt(r.salesBonus), 'mint')
+      : '') +
+    (r.cleanBonus
+      ? pair(
+          'Bug-free bonus',
+          r.bugs ? 'Needs zero bugs' : 'Included · +' + pc(r.cleanBonus),
+        )
+      : '') +
     pair(
-      short(r.bugs) + (r.bugs === 1 ? ' bug' : ' bugs'),
+      short(r.bugs) + (r.bugs === 1 ? ' bug' : ' bugs') + (r.term === 2 ? ' · Half penalty' : ''),
       (r.penalty ? '−' : '') + '$' + fmt(r.penalty),
       r.bugs ? 'orange' : '',
     ) +
@@ -1494,7 +1511,7 @@ function billHtml(r, preview = false) {
       : '') +
     (r.income ? pair('Portfolio revenue', '+$' + fmt(r.income), 'mint') : '') +
     pair(
-      r.certified ? 'Certification bonus' : 'Quality bonus',
+      r.term === 3 ? 'Quality bonus ×2' : r.certified ? 'Certification bonus' : 'Quality bonus',
       '+$' + fmt(r.bonus),
       'mint',
     ) +
@@ -1603,6 +1620,7 @@ function confirmShipping() {
   memo(oldHuman)
 }
 function promotion(rank) {
+  const choices = rank === 1 ? leadership : policies
   show(
     '<div class="label">Promotion · Level ' +
       (rank + 2) +
@@ -1611,15 +1629,15 @@ function promotion(rank) {
       '</h2><p>' +
       [
         'Campus IT bought your social network. They kept the cat GIFs.',
-        'The city runs on your code. Your first enterprise client wants it in a spreadsheet.',
+        'You can now hire developers in Upgrades. HR has issued you a second calendar.',
         'Your SaaS company has acquired a game studio. The roadmap is mostly dragons.',
         'Your virtual economy is more stable than the real one. The central bank called.',
         'The city can now govern itself. Earth is next.',
       ][rank] +
       '</p><p>Repeats can now earn ' +
       ratingCap(s) +
-      '★. Choose a permanent studio policy.</p>' +
-      policies
+      (rank === 1 ? '★. Choose your permanent leadership style.</p>' : '★. Choose a permanent studio policy.</p>') +
+      choices
         .map(
           ([name, perk], i) =>
             '<button class="buy policy" id="policy' +
@@ -1634,9 +1652,9 @@ function promotion(rank) {
         )
         .join(''),
   )
-  policies.forEach((_, i) =>
+  choices.forEach((_, i) =>
     on('policy' + i, () => {
-      s.policy[i]++
+      promote(s, rank, i)
       delete s.promoted
       closeModal()
       save()
@@ -1682,6 +1700,7 @@ function restart(endingLog) {
   $('unlocks').replaceChildren()
   $('requests').replaceChildren()
   tab = 0
+  selectedBranch = 0
   home()
   menu.open = false
   lastPaint = issueKey = flashText = ''
@@ -1767,7 +1786,7 @@ function historyScreen() {
       pair('Level ' + (level(s.job) + 1), ranks[level(s.job)]) +
       pair('Lifetime lines', fmt(s.total)) +
       pair('Current speed', short(benchmark() / 0.25) + '× starting speed') +
-      pair('Per press', Number(tapSize(s).toPrecision(4)) + ' lines') +
+      pair('Base per press', Number(tapSize(s).toPrecision(4)) + ' lines') +
       (s.phase === 'end' ? '' : pair('Bug risk', pc(risk(s)))) +
       pair(
         'Café menu at 2 taps/sec',
@@ -1829,10 +1848,10 @@ on('help', showHelp)
 function showHelp() {
   show(
     '<h2>Workstation</h2><p>Type or tap the keyboard to write lines. Keep typing to fix bugs or select Ship to review your pay.</p>' +
-      '<p>Your keyboard sets lines per press. The editor multiplies that amount. Each test upgrade reduces the chance of new bugs.</p>' +
+      '<p>Two presses a second give full output. Short bursts work too. After a pause, your next key does more. The editor multiplies keyboard output. Tests reduce bug risk.</p>' +
       '<p>Open bugs reduce pay and cost one star, down to 1★. Each star above the first adds 10% of the base fee. Select your payout for details.</p>' +
       (s.job
-        ? '<p>Only stars above your best count. Each bug-free release helps your next attempt. Beat your record for 30% extra pay. The first four different projects you improve each bring equipment discounts one contract closer.</p>'
+        ? '<p>Only stars above your best count. Each bug-free release helps your next attempt. Beat your record for ' + (s.synergies.royalties ? 55 : 30) + '% extra pay. The first four different projects you improve each bring equipment discounts one contract closer.</p>'
         : '') +
       '<p>Progress ' +
       (storageOK ? 'saves locally.' : 'cannot be saved in this browser.') +

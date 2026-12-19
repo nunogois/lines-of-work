@@ -88,11 +88,66 @@ function portrait(i, trait) {
     ${trait ? '<path stroke="#292032" fill="none" stroke-width=".7" d="M4 6h3v2H4zm5 0h3v2H9zM7 7h2"/>' : ''}
   </svg>`
 }
+function salesText(c) {
+  if (salesLocked(s))
+    return c.role === 2
+      ? 'Selling this project · Reassign after shipping'
+      : 'Assign to Sales before coding starts'
+  return (
+    '+$' +
+    fmt(salesFee(s, c)) +
+    (s.phase === 'choose' ? ' on the next new contract' : ' on this project')
+  )
+}
+function updateSales() {
+  const status = $('salesStatus')
+  if (!status) return
+  const locked = salesLocked(s)
+  const bonus = s.salesBonus ?? salesQuote(s)
+  const label =
+    (locked ? 'Sales locked' : 'Set Sales before coding') +
+    (bonus
+      ? ' · +$' + fmt(bonus) + (s.phase === 'choose' ? ' on next new job' : '')
+      : '')
+  if (status.textContent === label) return
+  status.textContent = label
+  for (const button of $('roster').querySelectorAll('[data-role]')) {
+    const c = s.crew[button.dataset.person],
+      role = Number(button.dataset.role)
+    button.disabled = lockedRole(s, c, role)
+    if (role === 2) {
+      button.title = salesText(c)
+      if (c.role === 2)
+        button.parentElement.nextElementSibling.textContent = button.title
+    }
+  }
+}
+function updateTeamStatus() {
+  const box = $('teamStatus')
+  if (!box) return
+  const notes = []
+  if (s.leader === 0 && s.coaching > 0)
+    notes.push('Coaching +30% · ' + Math.ceil(s.coaching) + 's')
+  if (delegation(s) > 1) notes.push('Delegator +' + pc(delegation(s) - 1))
+  if (s.synergies.relay)
+    notes.push(relayBonus(s) ? 'No silos +' + pc(relayBonus(s)) : 'No silos inactive')
+  if (royaltyBonus(s)) notes.push('Paid twice +' + pc(royaltyBonus(s)))
+  const text = notes.join(' · ')
+  if (text !== box.textContent) box.textContent = text
+}
+function lesson(c, i) {
+  if (s.leader !== 1) return ''
+  if (s.startRoles && i >= s.startRoles.length) return '<small>Mentoring starts next project</small>'
+  const role = s.startRoles?.[i] ?? c.role
+  const n = experience(c, role)
+  return '<small class="mint">' + roles[role] + ' · +' + n * 3 + '% skill' +
+    (n === 8 ? ' · Max' : ' → +' + (n + 1) * 3 + '% on delivery') + '</small>'
+}
 function employees() {
   const classFee = trainingFee(s)
   $('roster').innerHTML = s.crew
     .map((c, i) => {
-      const [engineering, qa, sales, release] = roles.map((_, role) =>
+      const [engineering, qa, , release] = roles.map((_, role) =>
         roleStrength(c, role),
       )
       const descriptions = [
@@ -101,7 +156,8 @@ function employees() {
             engineerRate(s) *
               engineering *
               (managing(s) ? 2 : 1) *
-              idleSpeed(s),
+              idleSpeed(s) *
+              leadBoost(s),
           ) +
           ' lines/s',
         '−' +
@@ -109,17 +165,19 @@ function employees() {
           ' bug risk · +' +
           pc(qa * 0.5) +
           ' fix speed',
-        '+' + pc(0.12 * sales) + ' fee on remaining lines',
+        salesText(c),
         'Auto-fix after coding · +' + pc(release) + ' fix speed',
       ]
       return `<div class="employee"><div class="person">${portrait(i, c.trait)}
       <div><b>${c.name}</b> · ${pc(wage(s, c.trait))} payroll
       <small>${c.trait ? 'Perfectionist · −8% risk everywhere, +50% in Quality' : 'Speedrunner · +45% in Engineering'}<br>${specialtyText(c)}</small></div></div>
-      <div class="assignments">${roles.map((name, k) => `<button title="${descriptions[k]}" data-role="${k}" data-person="${i}" aria-pressed="${c.role === k}">${name}</button>`).join('')}</div>
-      <small>${descriptions[c.role]}</small>
+      <div class="assignments">${roles.map((name, k) => `<button title="${descriptions[k]}" data-role="${k}" data-person="${i}" aria-pressed="${c.role === k}">${name}${s.leader === 1 && experience(c, k) ? ' +' + 3 * experience(c, k) + '%' : ''}</button>`).join('')}</div>
+      <small>${descriptions[c.role]}</small>${lesson(c, i)}
       ${c.training ? 'Trained · +30% base skill' : btn('course' + i, 'Train +30% · ' + money(classFee), '', s.cash < classFee)}</div>`
     })
     .join('')
+  if ($('salesStatus')) $('salesStatus').textContent = ''
+  updateSales()
   for (const button of $('roster').querySelectorAll('[data-role]'))
     button.onclick = () => {
       assign(s, s.crew[button.dataset.person], Number(button.dataset.role))
@@ -465,7 +523,7 @@ const branches = [
     ['Hotkeys', '+20% lines written'],
     ['Shared library', 'Reuse code at normal bug risk'],
     ['Templates', '+50% lines on repeats'],
-    ['Overclock', '+45% lines, +35% bug risk'],
+    ['Overclock', '+25% output, +35% risk · After audit, +45% output at normal risk'],
   ],
   [
     'Quality',
@@ -482,7 +540,7 @@ const branches = [
     ['Negotiation', '+18% base fee'],
     ['Retainers', '+50% base fee on repeats'],
     ['Licensing', '+75% income when you keep rights'],
-    ['Rush orders', '2.5× rush bonuses · Only +10% bug risk per rush'],
+    ['Rush orders', '2.5× client bonuses · Only +10% bug risk per rush'],
   ],
   [
     'Management',
@@ -491,11 +549,14 @@ const branches = [
     ['Auto-prompt', '+1 policy slot · Auto-prompt every 6s idle'],
     [
       'Team leads',
-      '+22% idle agent speed per staffed role · Unlock batch prompts',
+      'Each staffed role adds 4% engineering speed and 22% idle agent speed · Unlock batch prompts',
     ],
   ],
 ]
+let selectedBranch = 0
 function skillTree() {
+  const visible = branches.slice(0, s.up[4] ? 4 : 3)
+  if (selectedBranch >= visible.length) selectedBranch = 0
   const left = unused(s),
     next = milestones[points(s)]
   const edit = planning(s)
@@ -505,18 +566,30 @@ function skillTree() {
     s.stars +
     ' ★' +
     (next ? ' · Next point at ' + next + ' ★' : ' · All points earned') +
-    ' · ' +
-    (edit
-      ? 'Reassign freely between contracts.'
-      : 'Change skills between jobs.') +
+    (edit ? '' : ' · Edit between jobs') +
     '</p>' +
+    '<div class="branchPicker">' +
+    visible
+      .map(
+        ([name], i) =>
+          '<button data-track="' +
+          i +
+          '" aria-pressed="' +
+          (selectedBranch === i) +
+          '">' +
+          (i === 3 ? 'Manage' : name) +
+          '</button>',
+      )
+      .join('') +
+    '</div>' +
     '<div class="branches">' +
-    branches
-      .slice(0, s.up[4] ? 4 : 3)
+    visible
       .map(([name, ...nodes], i) => {
         const n = s.skills[i]
         return (
-          '<section><h3>' +
+          '<section class="' +
+          (i === selectedBranch ? 'current' : '') +
+          '"><h3>' +
           name +
           '</h3>' +
           nodes
@@ -526,12 +599,11 @@ function skillTree() {
                 title = 'Coordination'
                 text = '+1 policy slot'
               }
-              if (i === 3 && j === 3 && !s.up[3]) {
-                if (!s.up[2] && n < 4) return ''
-                text = s.up[2]
-                  ? 'Unlock double prompts at low bug risk'
-                  : 'Needs more automation'
-              }
+              if (i === 3 && j === 3)
+                text =
+                  '+4% engineering speed per staffed role' +
+                  (s.up[3] ? ' · +22% idle agent speed per staffed role' : '') +
+                  (s.up[2] ? ' · Unlock batch prompts' : '')
               const owned = j < n,
                 undo = owned && j === n - 1
               const enabled = edit && (undo || (j === n && left))
@@ -557,11 +629,19 @@ function skillTree() {
         )
       })
       .join('') +
-    '</div>'
-  for (const el of $('skills').querySelectorAll('button:enabled'))
+    '</div>' +
+    (edit
+      ? '<p>Refund the last skill in a branch to reassign its point.</p>'
+      : '')
+  for (const button of $('skills').querySelectorAll('[data-track]'))
+    button.onclick = () => {
+      selectedBranch = Number(button.dataset.track)
+      skillTree()
+    }
+  for (const el of $('skills').querySelectorAll('button[data-branch]:enabled'))
     el.onclick = () => {
-      if (!specialize(s, Number(el.dataset.branch), Number(el.dataset.step)))
-        return
+      selectedBranch = Number(el.dataset.branch)
+      if (!specialize(s, selectedBranch, Number(el.dataset.step))) return
       beep(680)
       render()
       save()
@@ -613,11 +693,11 @@ function mailroom() {
       'IT · A bot for the backlog',
       'Maintenance bot is available in Upgrades. It revisits older projects for stars while you work. No invoices, no meetings. Check its timer in Studio.',
     )
-  if (s.up[6] && (s.up[4] || s.up[3]))
+  if (s.up[7] && (s.up[4] || s.up[3]))
     letter(
-      'profiler',
-      'Studio · Faster builds while you’re away',
-      'Your Profiler also speeds up automatic coding after five seconds without typing. Each level adds 4% to the base rate. We have classified your coffee breaks as performance engineering.',
+      'servers',
+      'IT · The build queue is clear',
+      'Five seconds after you stop typing, build servers give the team the spare capacity. Each level adds 5% automatic output. Your coffee break is now infrastructure.',
     )
   if (s.up[4])
     letter(
@@ -732,9 +812,9 @@ function badgeList(s) {
       'Earn five stars on one delivery',
     ],
     [
-      s.history.some((r) => r.orderResults?.length === 2),
+      s.history.some((r) => r.orderResults?.length >= 2),
       'Out of office',
-      'Delegate both client requests',
+      'Delegate two requests on one project',
     ],
     [s.products.length >= 3, 'Recurring meeting', 'Own three products at once'],
     [

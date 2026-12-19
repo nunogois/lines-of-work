@@ -343,7 +343,7 @@ function room() {
       effect(s, 0) +
       '× manual fixing speed' +
       (duckDriven(s)
-        ? '<br>Duck-driven development · Half the work for the last bug'
+        ? '<br>Duck-driven development · Half the work for the last three bugs'
         : '') +
       '</div>'
     : ''
@@ -353,14 +353,7 @@ function room() {
   }
   if (s.up[6])
     item(
-      'Profiler · Lv ' +
-        s.up[6] +
-        ' · +' +
-        12 * s.up[6] +
-        '% base fix speed' +
-        (s.up[4] || s.up[3]
-          ? ' · +' + 4 * s.up[6] + '% automatic lines after 5s idle'
-          : ''),
+      'Profiler · Lv ' + s.up[6] + ' · +' + 12 * s.up[6] + '% base fix speed',
       '<path fill="#291f32" d="M1 3h16v9h-4v4H1z"/><path fill="#ed865e" d="M2 4h10v11H2zM13 5h3v6h-3z"/><path fill="#ffe1b4" d="M2 4h10v2H2zM3 7h2v6H3z"/>',
     )
   if (s.up[1])
@@ -378,8 +371,11 @@ function room() {
       'Code editor · Lv ' +
         s.up[5] +
         ' · ' +
-        (1 + 0.125 * s.up[5]) +
-        '× keyboard output',
+        editorBoost(s.up[5]) +
+        '× keyboard output' +
+        (s.up[3] || s.up[4]
+          ? ' · +' + pc(editorAutomation(s) - 1) + ' automation'
+          : ''),
       '<path fill="#262036" d="M1 2h16v12h-6v1h3v2H4v-2h3v-1H1z"/><path fill="#b9a2c6" d="M2 3h14v10H2z"/><path fill="#194348" d="M3 4h12v8H3z"/><path fill="#7ef6c3" d="M5 6h6v1H5zM7 9h6v1H7z"/>',
     )
   if (has(s, 7))
@@ -415,7 +411,9 @@ function room() {
         s.up[7] +
         ' · ×' +
         fmt(serverBoost(s.up[7])) +
-        ' all output',
+        ' all output · +' +
+        5 * s.up[7] +
+        '% automatic lines after 5s idle',
       '<path fill="#30263a" d="M1 3h16v13H1z"/><path fill="#acc0cf" d="M2 4h14v4H2zm0 6h14v4H2z"/><path fill="#205450" d="M3 5h8v2H3zm0 6h8v2H3z"/><path fill="#ff8254" d="M13 5h2v2h-2zm0 6h2v2h-2z"/>',
     )
   $('surface').insertAdjacentHTML(

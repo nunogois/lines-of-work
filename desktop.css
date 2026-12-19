@@ -1379,10 +1379,31 @@ dialog .small {
 #studio .orders button {
   flex: 1 0 auto;
 }
+#monitor { isolation: isolate; }
+#modal[open] { z-index: 3; }
+.station:has(#shipping) #monitor { filter: brightness(.62); }
+.branchPicker { display:none; }
 @container (max-width:640px) {
-  .branches:has(section:nth-child(4)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .branchPicker {
+    position:sticky;
+    top:0;
+    z-index:2;
+    display:flex;
+    gap:4px;
+    background:#132629;
+    padding:4px 0;
   }
+  #skills .row h2 { font-size: 1.05em; }
+  #skills > p { font-size: 11px; margin: .35em 0; }
+  #skills .branchPicker button { background:var(--mint);color:#102928;border:1px solid #47736a;border-radius:4px;cursor:pointer;flex:1; padding:8px 1px; min-width:0; font-size:clamp(10px,3.35cqw,14px); }
+  #skills .branchPicker button[aria-pressed="false"] { color:#bcd8cd; background:#1b3636; }
+  #skills .branches { display:block; font-size:13px; }
+  #skills .branches section {grid-auto-rows:auto;}
+  #skills .branches h3 {display:none;}
+  #skills .branches button {scroll-margin-top:48px;}
+  #skills .branches section:not(.current) { display:none; }
+  #skills .branches small { font-size:12px; }
+  #skills .branches button { padding:8px; }
 }
 #projectApp #work #editor {
   align-items: flex-start;
@@ -2109,3 +2130,7 @@ dialog .small {
 }
 #modal .comboMail #message { font-size: .92em; }
 #modal .comboMail small { color: #b5cbc5; }
+#studio .assignments button:disabled {
+  opacity: .48;
+  cursor: default;
+}

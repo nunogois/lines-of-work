@@ -10,17 +10,18 @@ const titles = [
 const ranks = [
   'Script Kiddie',
   'Developer',
-  'Software Engineer',
-  'Senior Dev',
-  'Tech Lead',
-  'Principal Dev',
+  'Team Lead',
+  'Engineering Manager',
+  'Director',
+  'CTO',
 ]
 const level = (j) => Math.min(5, Math.floor(j / 16))
 // Slow exponential growth once automation arrives, for both upgrades and job sizes.
 const growth = (n, early, late) =>
   early ** Math.min(n, 6) * late ** Math.max(0, n - 6)
 const scale = (n) => growth(n, 1.48, 1.22)
-const keyboard = (n) => (n < 3 ? [0.125, 1 / 3, 0.75][n] : scale(n - 2))
+const baseKeyboard = (n) => (n < 3 ? [0.125, 1 / 3, 0.75][n] : scale(n - 2))
+const keyboard = (n) => baseKeyboard(n) * (1 + Math.min(1.6, n * 0.19))
 const assistant = (n) => (n ? Math.round(6 * growth(n - 1, 1.6, 1.26)) : 0)
 const agents = (n) => (n ? Math.round(5 * growth(n - 1, 1.86, 1.32)) : 0)
 const catalog = [
@@ -35,7 +36,7 @@ const unlock = [
   catalog[1],
   [24, ...catalog[2].slice(6)],
   catalog[3].slice(6),
-  [16, 20, 25, 32, 42, 54, 68, 82],
+  [32, 36, 41, 47, 54, 62, 72, 83],
   [3, 6, 9, 13, 22, 32, 42, 52, 62, 72, 82, 92],
   [2, 8, 14, 24, 35, 46, 57, 68, 79, 90],
   [32, 48, 60, 72, 80, 84, 88, 92],
@@ -67,6 +68,7 @@ const unlockProgress = (s, i) =>
 const earlyBy = (s, i) =>
   s.up[i] ? Math.max(0, (unlock[i][s.up[i]] ?? 0) - unlockProgress(s, i)) : 0
 const eligible = (s, i) =>
+  (i !== 4 || s.job >= unlock[4][0]) &&
   s.up[i] < unlock[i].length &&
   (s.up[i] > 0 ||
     [0, 1, 5, 6].includes(i) ||
@@ -84,8 +86,7 @@ const cost = (i, n, job) => {
     ]
   if (i === 0 && n === 1) return 23
   if (i === 5 || i === 6) return Math.round(fee(j) * 0.65)
-  if (i === 4)
-    return Math.round(fee(j) * [0.5, 0.75, 1, 1.2, 1.4, 1.6][level(j)])
+  if (i === 4) return Math.round(fee(j) * (2.1 + 0.25 * n))
   const price = fee(j) * [1, 0.85, 1.04, 1.48][i]
   return Math.round(i >= 2 ? price * aiPrice[level(job)] : price)
 }
@@ -99,7 +100,7 @@ function contract(name, j, legacy = false) {
       ? 2 * 1.48 ** (expected[0] - 2) +
         Math.round(6 * 1.6 ** (expected[2] - 1)) / 4 +
         Math.round(5 * 1.86 ** (expected[3] - 1)) * 1.5
-      : keyboard(expected[0]) * 2 +
+      : baseKeyboard(expected[0]) * 2 +
         assistant(expected[2]) / 4 +
         agents(expected[3]) * 1.5
   const minutes = [0.42, 1.95, 2.55, 3.05, 3.65, 4.35][rank]
@@ -132,7 +133,7 @@ function migrateBuild(s) {
     s.phase === 'review'
       ? target
       : Math.min(target - 1, Math.round(s.done * ratio))
-  s.sales *= ratio
+  if (s.sales) s.sales *= ratio
   const scale = (ratio * density(s)) / (0.5 + 0.06 * old.rank)
   s.bugs = s.bugs ? Math.max(1, Math.round(s.bugs * scale)) : 0
   s.found = Math.max(s.bugs, Math.round(s.found * scale))
@@ -216,18 +217,47 @@ const research = [
 const effect = (s, i) => research[i].value[s.perks[i] - 1] ?? 0
 function perkText(i, n, state) {
   const x = research[i].value[n - 1]
-  if (i === 7 && state?.synergies.macro)
-    return 'Every ' + x + ' presses · 4.5× lines or 3× fixing power'
+  if (i === 7)
+    return (
+      'Every ' +
+      x +
+      ' presses · ' +
+      (state?.synergies.macro ? 5 : 4) +
+      '× lines or 3× fixing' +
+      (state?.up[4] || state?.up[3]
+        ? ' · +' + 5 * n + '% automatic fixing'
+        : '')
+    )
   if (i === 8 && state?.synergies.bot)
-    return 'Repeat past projects for stars every ' + x * 0.9 + 's · no cash'
+    return 'Repeat past projects for stars every ' + x * 0.8 + 's · no cash'
   return research[i].describe(x)
 }
 const modes = ['Standard', 'Vibe coding', 'AI reviewer']
 const policies = [
-  ['Build systems', '+4% lines written'],
-  ['Quality culture', '−20% bug risk'],
-  ['Client relations', '+12% base fee'],
+  ['Build systems', '+4% output · +12% after a repeat'],
+  ['Quality culture', '−20% bug risk · +6% fee if bug-free'],
+  ['Client relations', '+12% base fee · +20% new license income'],
 ]
+const leadership = [
+  ['Player-coach', 'Every 8th key boosts Engineering and Release by 30% for 5s'],
+  ['Mentor', 'Staff gain +3% in their starting role per shipment, up to +24% per role'],
+  ['Delegator', 'After 5s idle, each staffed role adds 9% to Engineering and agent speed'],
+]
+function promote(s, rank, choice) {
+  if (rank === 1) s.leader = choice
+  else s.policy[choice]++
+}
+// One offer per client, stable through reloads and abandonment.
+const terms = ['', 'Launch · +30% fee if bug-free', 'Pilot · Half bug penalties', 'Prestige · 2× quality bonus']
+function clientTerm(s, id = s.repeatId) {
+  if (s.job < 16) return 0
+  if (id == null) {
+    if (jobs[s.job]?.finale || s.job % 3 !== 1) return 0
+    return 1 + (Math.floor(s.job / 3) + 1) % 3
+  }
+  const offer = (id * 17 + s.history.length * 7 + s.job * 5) % 12
+  return offer < 3 ? offer + 1 : 0
+}
 // Only purchases qualify. Reading the matching letter activates the effect once.
 const combos = [
   {
@@ -236,7 +266,7 @@ const combos = [
     parts: 'Rubber duck Lv 3 + Test suite Lv 5',
     ready: (s) => s.perks[0] >= 3 && s.up[1] >= 5,
     body: 'You fixed it halfway through explaining it to the duck. We’ve promoted the duck to Principal Engineer.',
-    bonus: 'The last bug takes half the work to fix.',
+    bonus: 'The last three bugs take half the work to fix.',
   },
   {
     id: 'macro',
@@ -244,7 +274,7 @@ const combos = [
     parts: 'Macro pad Lv 2 + Code editor Lv 3',
     ready: (s) => s.perks[7] >= 2 && s.up[5] >= 3,
     body: 'IT found a key that writes an entire function. We put it next to Delete to keep things interesting.',
-    bonus: 'Macro presses write 4.5× lines instead of 4×.',
+    bonus: 'Macro presses write 5× lines instead of 4×.',
   },
   {
     id: 'pair',
@@ -252,7 +282,7 @@ const combos = [
     parts: 'Two developers + Profiler Lv 3',
     ready: (s) => s.up[4] >= 2 && s.up[6] >= 3,
     body: 'We sat a tester next to a developer. The bug was reported, reproduced and fixed before anyone could open a ticket. Please never let Procurement find out.',
-    bonus: 'Engineering works 6% faster while someone is assigned to Quality.',
+    bonus: 'Engineering works 10% faster while someone is assigned to Quality.',
   },
   {
     id: 'rush',
@@ -261,7 +291,7 @@ const combos = [
     ready: (s) => s.perks[2] >= 2 && s.up[7] >= 2,
     body: 'Your servers now generate the rush invoice before the client finishes typing “quick question”. Finance has asked for a demo.',
     bonus:
-      'Take a rush order to earn an extra 4% of the base fee, once per project.',
+      'Take a rush order to earn an extra 7% of the base fee, once per project.',
   },
   {
     id: 'bot',
@@ -269,7 +299,31 @@ const combos = [
     parts: 'Maintenance bot Lv 1 + Coding agents Lv 2',
     ready: (s) => s.perks[8] >= 1 && s.up[3] >= 2,
     body: 'The maintenance bot has delegated its stand-up to an agent. The agent reports that the bot is busy. This has freed up a surprising amount of time.',
-    bonus: 'Background repeats take 10% less time.',
+    bonus: 'Background repeats take 20% less time.',
+  },
+  {
+    id: 'relay',
+    name: 'No silos',
+    parts: 'All four specializations + Engineering and Quality staff',
+    ready: (s) => s.skills.every(Boolean) && s.staff[0] && s.staff[1],
+    body: 'Engineering, QA and Sales talked to each other before promising a date. We have cancelled the alignment meeting. Please use the recovered quarter wisely.',
+    bonus: 'Keep all four branches and staff Engineering and Quality for +18% output and fixing speed. Staff every role for +50% instead.',
+  },
+  {
+    id: 'royalties',
+    name: 'Paid twice',
+    parts: 'Three portfolio apps + Client relations',
+    ready: (s) => s.products.length >= 3 && s.policy[2],
+    body: 'The client wants to license the feature they already paid us to build. Legal has asked us to stop smiling on calls.',
+    bonus: 'Beat your best for an extra 25% of base pay. Each online app adds 4% output, up to 20%.',
+  },
+  {
+    id: 'reference',
+    name: 'Reference implementation',
+    parts: 'Speed, Quality and Business + a new personal best on a clean repeat',
+    ready: (s) => s.skills[0] && s.skills[1] && s.skills[2] && improvedRepeat(s),
+    body: 'Sales used your last demo to sell a completely different product. For once, the code actually fits.',
+    bonus: 'With all three branches, beat your best on a bug-free repeat for +75% output on the very next job if it’s new.',
   },
 ]
 function nextCombo(s) {
@@ -283,13 +337,16 @@ function nextCombo(s) {
   return combos.find((c) => !s.synergies[c.id] && c.ready(s))
 }
 function activateCombo(s, combo) {
-  if (!combo || s.synergies[combo.id] || !combo.ready(s)) return false
+  if (!combo || s.synergies[combo.id]) return false
+  // Staff and portfolio assignments can change after the invitation arrives.
+  if (!combo.ready(s) && !s.letters.some(m => m.id === 'combo-' + combo.id && !m.read))
+    return false
   s.synergies[combo.id] = true
   s.nextComboAt = s.history.length + 3
   return true
 }
-const macroPower = (s) => (s.synergies.macro ? 4.5 : 4)
-const botInterval = (s) => effect(s, 8) * (s.synergies.bot ? 0.9 : 1)
+const macroPower = (s) => (s.synergies.macro ? 5 : 4)
+const botInterval = (s) => effect(s, 8) * (s.synergies.bot ? 0.8 : 1)
 const initial = () => ({
   synergies: {},
   nextComboAt: 0,
@@ -346,7 +403,11 @@ const initial = () => ({
   botPart: 0,
 
   boost: 0,
-  sales: 0,
+  salesBonus: null,
+  startRoles: null,
+  coaching: 0,
+  keyCredit: 2,
+  burstPart: 0,
 
   pressure: 0,
   audited: false,
@@ -392,7 +453,7 @@ const activeJob = (s) =>
 // Older contracts get a compatibility pass sized to the current toolchain.
 const revisionSize = (s, id) =>
   Math.ceil(Math.max(jobs[id].target, jobs[s.job].target * 0.38))
-function start(s, id) {
+function start(s, id, random = Math.random) {
   if (
     s.phase !== 'choose' ||
     s.promoted != null ||
@@ -404,10 +465,7 @@ function start(s, id) {
   s.repeatId = id === s.job ? null : id
   s.revisionTarget = s.repeatId == null ? null : revisionSize(s, id)
   s.license = canLicense(s) && s.keepRights
-  // Stable across reloads and restarts. Repeats always have an audit opportunity.
-  const slot = (s.history.length * 7 + id * 10) % 12
-  s.requestLimit =
-    s.repeatId == null && s.job > 3 && slot === 0 ? 0 : slot < 5 ? 1 : 2
+  s.requests = s.job >= 3 ? planRequests(s.repeatId != null, random) : []
   s.phase = 'build'
   return true
 }
@@ -470,27 +528,54 @@ const idleBurst = (s) =>
   (enabledRule(s, 'batch') && risk(s) < density(s) * 0.35 ? 2 : 1)
 const releaseHelp = (s) =>
   enabledRule(s, 'release') && s.staff[0] > 0 && s.phase === 'review'
-const licenseBoost = (s) => (s.skills[2] >= 3 ? 1.75 : 1)
+const licenseBoost = (s) => (s.skills[2] >= 3 ? 1.75 : 1) * (1 + 0.2 * s.policy[2])
 const serverBoost = (n) => 1 + 0.12 * n + 0.12 * Math.max(0, n - 5)
+const relay = (s) => s.synergies.relay && s.skills.every(Boolean) && s.staff[0] && s.staff[1]
+const relayBonus = (s) => !relay(s) ? 0 : s.staff.every(Boolean) ? 0.5 : 0.18
+const referenceReady = (s) => s.synergies.reference && s.repeatId == null &&
+  s.skills[0] && s.skills[1] && s.skills[2] && improvedRepeat(s)
+function improvedRepeat(s) {
+  const last = s.history.at(-1)
+  return last?.repeat && !last.bugs && last.earnedStars > 0
+}
+const royaltyBonus = (s) => s.synergies.royalties
+  ? 0.04 * Math.min(5, s.products.filter(p => !p.outage).length)
+  : 0
 const power = (s) =>
+  (1 + relayBonus(s)) *
+  (referenceReady(s) ? 1.75 : 1) *
+  (1 + royaltyBonus(s)) *
   serverBoost(s.up[7] ?? 0) *
   (s.skills[0] >= 1 ? 1.2 : 1) *
   (s.skills[0] >= 3 && s.repeatId != null ? 1.5 : 1) *
-  (s.skills[0] >= 4 ? 1.45 : 1) *
-  (1 + s.policy[0] * 0.04) *
+  (s.skills[0] >= 4 ? (s.audited ? 1.45 : 1.25) : 1) *
+  (1 + s.policy[0] * (s.history.at(-1)?.repeat ? 0.12 : 0.04)) *
   (1 + 0.02 * s.staff[0]) *
   (1 + (effect(s, 5) * s.up[4]) / 100) *
   [1, 1 + effect(s, 3) / 100, 0.85][s.mode]
-const tapSize = (s) => keyboard(s.up[0]) * power(s) * (1 + 0.125 * s.up[5])
-const assistantWork = (n) => (n ? assistant(n + 5) : 0)
-const agentWork = (n) => (n ? agents(n + 6) : 0)
+const editorBoost = (n) =>
+  (1000 + 125 * n + 800 * Math.max(0, Math.min(4, n - 3))) / 1000
+const tapSize = (s) => keyboard(s.up[0]) * power(s) * editorBoost(s.up[5])
+const assistantWork = (n) => (n ? Math.round(assistant(n + 5) * 4) : 0)
+// Shared editor tooling speeds up builds and automated fixes.
+const editorAutomation = (s) => 1 + 0.035 * s.up[5]
+const agentBoost = (s) => editorAutomation(s) * (1 + 0.01 * s.up[0])
+const agentWork = (n) => (n ? Math.round(agents(n + 6) * 2.9) : 0)
 const engineerRate = (s) =>
-  3 * keyboard(s.up[0]) * 1.15 ** Math.min(3, s.up[0] - 6) * power(s)
+  editorAutomation(s) *
+  3 *
+  keyboard(s.up[0]) *
+  1.15 ** Math.min(3, s.up[0] - 6) *
+  power(s)
 const managing = (s) => s.skills[3] >= 1 && s.idle >= 5
 const coverage = (s) =>
   s.skills[3] >= 4 ? s.staff.filter(Boolean).length * 0.22 : 0
-const trainingFee = (s) => Math.ceil(fee(s.job) * 1.65)
+const trainingFee = (s) => Math.ceil(fee(s.job) * 3.2)
+const salesLocked = (s) => s.done > 0 && ['build', 'review'].includes(s.phase)
+const lockedRole = (s, c, role) =>
+  salesLocked(s) && (c.role === 2) !== (role === 2)
 function assign(s, c, role) {
+  if (c && lockedRole(s, c, role)) return
   if (!s.crew.includes(c) || ![0, 1, 2, 3].includes(role)) return
   s.staff[c.role]--
   c.role = role
@@ -518,11 +603,21 @@ const specialties = [
 ]
 const specialty = (c) =>
   specialties[people.indexOf(c.name)] ?? ['Generalist', 0, 0]
+const experience = (c, role) => c.experience?.[role] ?? 0
+function mentorTeam(s) {
+  if (s.leader !== 1 || !s.startRoles) return
+  s.startRoles.forEach((role, i) => {
+    const c = s.crew[i]
+    c.experience ??= [0, 0, 0, 0]
+    c.experience[role] = Math.min(8, experience(c, role) + 1)
+  })
+}
 const roleStrength = (c, role) => {
   const [, preferred, bonus] = specialty(c)
   return (
     1 +
     c.training * 0.3 +
+    experience(c, role) * 0.03 +
     (c.trait === 0 && role === 0 ? 0.45 : 0) +
     (c.trait === 1 && role === 1 ? 0.5 : 0) +
     (role === preferred ? bonus : 0)
@@ -533,12 +628,34 @@ const specialists = (s, role) =>
     (n, c) => n + (c.role === role ? roleStrength(c, role) - 1 : 0),
     0,
   )
-const salesRate = (s) => s.staff[2] + specialists(s, 2)
+// A salesperson quotes a fixed amount per contract, settled at the first line.
+const salesFee = (s, c) =>
+  Math.round(activeJob(s).fee * 0.12 * roleStrength(c, 2))
+const salesQuote = (s) =>
+  s.crew.reduce((sum, c) => sum + (c.role === 2 ? salesFee(s, c) : 0), 0)
+function migrateSales(s) {
+  if (s.sales == null) return
+  if (salesLocked(s)) {
+    const { target, fee } = activeJob(s)
+    const rate = s.staff[2] + specialists(s, 2)
+    s.salesBonus = Math.round(
+      (fee * 0.12 * (s.sales + rate * (target - s.done))) / target,
+    )
+  }
+  delete s.sales
+}
 const idleSpeed = (s) =>
-  s.phase === 'build' && s.idle >= 5 ? 1 + 0.04 * s.up[6] : 1
+  s.phase === 'build' && s.idle >= 5 ? 1 + 0.05 * s.up[7] : 1
+const delegation = (s) =>
+  s.leader === 2 && s.idle >= 5 ? 1 + 0.09 * s.staff.filter(Boolean).length : 1
+const coachBoost = (s) => s.coaching > 0 ? 1.3 : 1
+const leadBoost = (s) =>
+  coachBoost(s) * delegation(s) *
+  (1 + (s.skills[3] >= 4 ? s.staff.filter(Boolean).length * 0.04 : 0)) *
+  (s.synergies.pair && s.staff[1] ? 1.1 : 1)
 const teamRate = (s) =>
+  leadBoost(s) *
   idleSpeed(s) *
-  (s.synergies.pair && s.staff[1] ? 1.06 : 1) *
   (managing(s) ? 2 : 1) *
   (s.staff[0] + specialists(s, 0)) *
   engineerRate(s)
@@ -550,6 +667,7 @@ const burstSize = (s) =>
 const passive = (s) =>
   teamRate(s) +
   idleSpeed(s) *
+    agentBoost(s) * delegation(s) *
     agentWork(s.up[3]) *
     (managing(s) ? 1 + coverage(s) : 1) *
     power(s) *
@@ -569,10 +687,11 @@ const risk = (s) =>
     0.95,
     (s.skills[1] >= 1 ? 0.8 : 1) *
       (s.skills[1] >= 4 ? 0.85 : 1) *
-      (s.skills[0] >= 4 ? 1.35 : 1) *
+      (s.skills[0] >= 4 && !s.audited ? 1.35 : 1) *
       (s.skills[2] >= 4 ? 1.1 : 1.35) ** s.pressure *
       density(s) *
       0.8 ** s.policy[1] *
+      (s.prevention ?? 1) *
       testRisk(s.up[1]) *
       0.72 ** (s.staff[1] + specialists(s, 1)) *
       0.92 ** s.crew.filter((c) => c.trait === 1).length *
@@ -637,15 +756,18 @@ function shippingQuote(s) {
 }
 function invoice(s, betaStar = false) {
   const { fee, target } = activeJob(s)
+  const term = clientTerm(s)
+  const cleanBonus = (s.cleanBonus || 0) + (term === 1 ? 0.3 : 0) + 0.06 * s.policy[1]
+  const salesBonus = s.salesBonus ?? salesQuote(s)
   const gross = Math.round(
     fee *
       (1 +
         (s.skills[2] >= 1 ? 0.18 : 0) +
         (s.skills[2] >= 2 && s.repeatId != null ? 0.5 : 0) +
         s.policy[2] * 0.12 +
-        ((s.sales + salesRate(s) * (target - s.done)) / target) * 0.12 +
         effect(s, 2) / 100 +
-        (s.synergies.rush && s.pressure ? 0.04 : 0) +
+        (s.synergies.rush && s.pressure ? 0.07 : 0) +
+        (!s.bugs ? cleanBonus : 0) +
         s.extra +
         (s.extraDeal || 0)),
   )
@@ -664,14 +786,15 @@ function invoice(s, betaStar = false) {
       : clean + auditStar
   const stars = Math.max(1, potential - Number(s.bugs > 0)) + Number(betaStar)
   const bonus = Math.round(
-    fee * ((stars - 1) * 0.1 + (stars >= 5 && s.skills[1] >= 4 ? 0.7 : 0)),
+    fee * (term === 3 ? 2 : 1) * ((stars - 1) * 0.1 + (stars >= 5 && s.skills[1] >= 4 ? 0.7 : 0)),
   )
-  const penalty = Math.min(
+  const fullPenalty = Math.min(
     Math.round(gross * Math.min(0.85, fraction * 0.65)),
     gross - payroll - (s.job === 0 ? 12 : Math.ceil(fee * 0.1)),
   )
-  const improvement = previous && stars > previous ? Math.round(fee * 0.3) : 0
-  const earned = gross - payroll - penalty + bonus + improvement
+  const penalty = term === 2 ? Math.floor(fullPenalty / 2) : fullPenalty
+  const improvement = previous && stars > previous ? Math.round(fee * (s.synergies.royalties ? 0.55 : 0.3)) : 0
+  const earned = gross - payroll - penalty + bonus + improvement + salesBonus
   const retained = canLicense(s) && s.license ? Math.round(earned * 0.25) : 0
 
   return {
@@ -680,6 +803,9 @@ function invoice(s, betaStar = false) {
     retained,
     licenseBoost: licenseBoost(s),
     gross,
+    salesBonus,
+    cleanBonus,
+    term,
     payroll,
     penalty,
     bonus,
@@ -707,7 +833,7 @@ function fix(s, work) {
       s.staff[3] +
       specialists(s, 3))
   while (s.bugs && budget > 0) {
-    const cost = difficulty(s) / (s.bugs === 1 && duckDriven(s) ? 2 : 1)
+    const cost = difficulty(s) / (s.bugs <= 3 && duckDriven(s) ? 2 : 1)
     const needed = cost * (1 - s.repair)
     if (budget + 1e-8 < needed) {
       s.repair += budget / cost
@@ -736,7 +862,10 @@ function write(s, amount, source, random = Math.random, p = risk(s)) {
       Math.min(n, Math.round(n * p + z * Math.sqrt(n * p * (1 - p)))),
     )
   }
-  s.sales += salesRate(s) * n
+  if (!s.done) {
+    s.salesBonus = salesQuote(s)
+    if (s.leader === 1) s.startRoles = s.crew.map(c => c.role)
+  }
 
   s.bugs += bugs
   s.found += bugs
@@ -750,35 +879,46 @@ function write(s, amount, source, random = Math.random, p = risk(s)) {
 }
 function tap(s, random) {
   if (s.phase === 'end' || s.phase === 'choose') return
+  if (s.phase === 'review' && !s.bugs) return
+  // Two full presses in reserve. Share the remaining work across rapid taps.
+  const credit = s.keyCredit ?? 2
+  const weight = Math.min(
+    1 + Math.min(0.5, Math.max(0, s.idle - 0.5)),
+    credit * 0.95,
+  )
+  s.keyCredit = credit - weight
+  if (s.leader === 0 && (s.taps + 1) % 8 === 0) s.coaching = 5
   const macro = has(s, 7) && (s.taps + 1) % effect(s, 7) === 0
   if (s.phase === 'review') {
-    if (!s.bugs) return
     s.idle = 0
     s.taps++
     if (s.taps % 8 === 0 && s.up[3]) s.boost = 15
     fix(
       s,
-      tapSize(s) * (1.5 * (effect(s, 0) || 1)) * (macro ? 3 : 1) +
-        (s.taps % 8 === 0 ? burstSize(s) : 0),
+      weight *
+        (tapSize(s) * (1.5 * (effect(s, 0) || 1)) * (macro ? 3 : 1) +
+          (s.taps % 8 === 0 ? burstSize(s) : 0)),
     )
     return
   }
   s.idle = 0
-  s.part += tapSize(s) * (macro ? macroPower(s) : 1)
+  s.part += weight * tapSize(s) * (macro ? macroPower(s) : 1)
   s.taps++
   const count = Math.floor(s.part + 1e-8)
   s.part = Math.max(0, s.part - count)
   write(s, count, null, random)
   if (s.phase === 'build' && s.taps % 8 === 0) {
     if (s.up[3]) s.boost = 15
-    const burst = burstSize(s)
+    const prompt = weight * burstSize(s) + (s.burstPart || 0)
+    const burst = Math.floor(prompt)
+    s.burstPart = prompt - burst
+    if (!burst) return
     if (has(s, 1) && s.taps % (8 * effect(s, 1)) === 0) {
       const before = s.bugs
       write(s, burst, 'ai', random)
       const copied = Math.min(burst, activeJob(s).target - s.done)
       if (copied) {
         const bugs = Math.round(((s.bugs - before) * copied) / burst)
-        s.sales += salesRate(s) * copied
 
         s.done += copied
         s.total += copied
@@ -798,6 +938,8 @@ function tick(s, dt, random) {
   )
     return
   s.seconds += dt
+  s.keyCredit = Math.min(2, (s.keyCredit ?? 2) + 2.02 * dt)
+  s.coaching = Math.max(0, (s.coaching || 0) - dt)
   // Drop a delayed follow-up if it would arrive in the last few lines.
   if (s.followUpAt > 0 && s.seconds >= s.followUpAt) {
     s.followUpAt = s.done >= activeJob(s).target * 0.9 ? -1 : 0
@@ -809,8 +951,14 @@ function tick(s, dt, random) {
       ? idleBurst(s)
       : 0
   if (s.phase === 'review') {
-    const team = (s.staff[3] + specialists(s, 3)) * engineerRate(s)
-    fix(s, ((passive(s) + team) * dt + prompt) * 1.6 * (releaseHelp(s) ? 2 : 1))
+    const team = (s.staff[3] + specialists(s, 3)) * engineerRate(s) * coachBoost(s)
+    fix(
+      s,
+      ((passive(s) + team) * dt + prompt) *
+        1.6 *
+        (1 + 0.05 * s.perks[7]) *
+        (releaseHelp(s) ? 2 : 1),
+    )
     s.boost = Math.max(0, s.boost - dt)
     return
   }
@@ -826,14 +974,18 @@ function tick(s, dt, random) {
   if (delegated(s) && available(s)) {
     const choice = delegatedChoice(s)
     const { done, bugs, extra } = s
+    const { cleanDeal, premium } = options(s)
     decision(s, choice, random)
     s.orderResults.push({
       choice,
+      guarantee: choice === 2 && cleanDeal ? premium : 0,
       lines: s.done - done,
       fixed: Math.max(0, bugs - s.bugs),
       feeChange:
         Math.round((s.extra - extra) * 100) +
-        (choice === 2 && s.synergies.rush && s.pressure === 1 ? 4 : 0),
+        (choice === 2 && s.synergies.rush && s.pressure === 1 && !cleanDeal
+          ? 7
+          : 0),
     })
   }
 }
@@ -845,51 +997,167 @@ function advanceAway(s, seconds, random) {
   }
 }
 const delegated = (s) => s.skills[3] >= 1 && [0, 1, 2, 3].includes(s.orders)
+// Pick a brief once per threshold and save the schedule with the project.
+// The three slots stay compatible with speed, quality and revenue policies.
+const briefs = [
+  {
+    title: '“Can the demo work offline? The Wi-Fi is decorative.”',
+    choices: [
+      'Reuse the last build',
+      'Audit the offline cache',
+      'Sell on-site support',
+    ],
+    speed: 12,
+    audit: 55,
+    premium: 16,
+  },
+  {
+    title: '“We need a dashboard for the dashboard.”',
+    choices: [
+      'Buy a tested template',
+      'Audit duplicate widgets',
+      'Offer an accuracy guarantee',
+    ],
+    speed: 17,
+    cost: 10,
+    audit: 45,
+    premium: 12,
+    cleanDeal: true,
+  },
+  {
+    title: '“It broke when I clicked it. Twice.”',
+    choices: [
+      'Reuse the old controls',
+      'Add a regression test',
+      'Sell priority support',
+    ],
+    speed: 10,
+    audit: 25,
+    shield: 35,
+    premium: 20,
+  },
+  {
+    title: '“Legal approved the mockup. Please ship the screenshot.”',
+    choices: [
+      'License a prototype',
+      'Audit the fine print',
+      'Charge a rush fee',
+    ],
+    speed: 13,
+    cost: 7,
+    audit: 70,
+    premium: 24,
+  },
+  {
+    title: '“Can it have AI? A checkbox is fine.”',
+    choices: [
+      'Copy a plug-in',
+      'Test the off switch',
+      'Offer a reliability guarantee',
+    ],
+    speed: 15,
+    audit: 30,
+    shield: 25,
+    premium: 18,
+    cleanDeal: true,
+  },
+  {
+    title: '“We launch Friday. Yesterday was Friday.”',
+    choices: [
+      'Buy a ready-made module',
+      'Audit the release',
+      'Invoice the overtime',
+    ],
+    speed: 20,
+    cost: 14,
+    audit: 60,
+    premium: 28,
+  },
+  {
+    title: '“The CEO found a button. It’s been a long morning.”',
+    choices: [
+      'Restore the old menu',
+      'Add guardrails',
+      'Offer a bug-free warranty',
+    ],
+    speed: 8,
+    audit: 40,
+    shield: 30,
+    premium: 20,
+    cleanDeal: true,
+  },
+  {
+    title: '“Could you make the loading bar more optimistic?”',
+    choices: [
+      'Reuse the animation',
+      'Audit slow screens',
+      'Sell express delivery',
+    ],
+    speed: 9,
+    audit: 65,
+    premium: 14,
+  },
+]
+function planRequests(repeat, random) {
+  const plan = []
+  if (random() < (repeat ? 0.49 : 0.24)) return plan
+  let at = 0.14 + random() * 0.43
+  while (at < 0.89) {
+    const last = plan.at(-1)?.kind
+    let kind = Math.floor(random() * (briefs.length - Number(last != null)))
+    if (last != null && kind >= last) kind++
+    plan.push({ at, kind })
+    if (random() > 0.42) break
+    at += 0.16 + random() * 0.29
+  }
+  return plan
+}
 function available(s) {
-  return (
-    s.phase === 'build' &&
-    s.job >= 3 &&
-    s.event < 2 &&
-    (delegated(s) || (!s.followUpAt && s.event < (s.requestLimit ?? 2))) &&
-    s.done / activeJob(s).target >= [0.33, 0.68][s.event]
-  )
+  if (s.phase !== 'build' || s.job < 3 || (!delegated(s) && s.followUpAt))
+    return false
+  // In-progress older saves finish their existing schedule.
+  const at = s.requests
+    ? s.requests[s.event]?.at
+    : s.event < (s.requestLimit ?? 2)
+      ? [0.33, 0.68][s.event]
+      : undefined
+  return at != null && s.done >= activeJob(s).target * at
 }
 function options(s) {
-  // Vary the size of the trade-offs from brief to brief.
-  const n = (s.job + s.event * 3) % 5
-  const [speed, audit, premium] = [
-    [9, 50, 16],
-    [6, 65, 20],
-    [15, 35, 12],
-    [8, 45, 28],
-    [12, 60, 10],
-  ][n]
+  const brief = briefs[s.requests?.[s.event]?.kind ?? 0]
   const target = activeJob(s).target
-  const lines = Math.min(target - s.done, Math.ceil((target * speed) / 100))
-  const reuseRisk = Math.min(0.95, risk(s) * (s.skills[0] >= 2 ? 1 : 3.6))
-  const cut = s.skills[1] >= 3 ? 0 : 15
   return {
-    lines,
-    reuseRisk,
-    audit,
-    cut,
-    premium: premium * (s.skills[2] >= 4 ? 2.5 : 1),
+    ...brief,
+    lines: Math.min(target - s.done, Math.ceil((target * brief.speed) / 100)),
+    reuseRisk: brief.cost
+      ? 0
+      : Math.min(0.95, risk(s) * (s.skills[0] >= 2 ? 1 : 3.6)),
+    cut: s.skills[1] >= 3 ? 0 : 15,
+    premium: brief.premium * (s.skills[2] >= 4 ? 2.5 : 1),
   }
 }
 function decision(s, i, random = Math.random) {
   if (!available(s) || ![0, 1, 2].includes(i)) return
-  const { lines, reuseRisk, audit, cut, premium } = options(s)
+  const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal } =
+    options(s)
   s.event++
-  if (s.event === 1 && !delegated(s)) s.followUpAt = s.seconds + 24
-  if (i === 0) write(s, lines, null, random, reuseRisk)
+  if (!delegated(s)) s.followUpAt = s.seconds + 18
+  if (i === 0) {
+    s.extra -= (cost || 0) / 100
+    write(s, lines, null, random, reuseRisk)
+  }
   if (i === 1) {
     s.bugs = Math.floor(s.bugs * (1 - audit / 100))
     s.audited = true
+    if (shield) s.prevention = (s.prevention ?? 1) * (1 - shield / 100)
     s.extra -= cut / 100
   }
   if (i === 2) {
-    s.extra += premium / 100
-    s.pressure++
+    if (cleanDeal) s.cleanBonus = (s.cleanBonus || 0) + premium / 100
+    else {
+      s.extra += premium / 100
+      s.pressure++
+    }
   }
 }
 // Simulate the remaining lines with the same billing and risk rules as play.
@@ -931,10 +1199,11 @@ function ship(s, policy = 0, random = Math.random) {
   const best = report.repeat ? bestRating(s, report.job) : 0
   report.earnedStars = Math.max(0, report.stars - best)
   s.stars += report.earnedStars
+  mentorTeam(s)
   s.history.push(report)
   if (activeJob(s).finale && s.job + 1 < jobs.length) {
     if (policy == null) s.promoted = level(s.job)
-    else s.policy[policy]++
+    else promote(s, level(s.job), policy)
   }
   if (!report.repeat) {
     for (const p of s.products) {
@@ -960,7 +1229,11 @@ function ship(s, policy = 0, random = Math.random) {
     done: 0,
     repair: 0,
     license: false,
-    sales: 0,
+    salesBonus: null,
+    startRoles: null,
+    coaching: 0,
+    keyCredit: 2,
+    burstPart: 0,
 
     pressure: 0,
     audited: false,
@@ -970,7 +1243,9 @@ function ship(s, policy = 0, random = Math.random) {
     seconds: 0,
     event: 0,
     followUpAt: 0,
-    requestLimit: 2,
+    requests: null,
+    cleanBonus: 0,
+    prevention: 1,
     idle: 0,
     orderResults: [],
     extraDeal: 0,
@@ -1062,10 +1337,16 @@ function abandon(s) {
     boost: 0,
     seconds: 0,
     license: false,
-    sales: 0,
+    salesBonus: null,
+    startRoles: null,
+    coaching: 0,
+    keyCredit: 2,
+    burstPart: 0,
     event: 0,
     followUpAt: 0,
-    requestLimit: 2,
+    requests: null,
+    cleanBonus: 0,
+    prevention: 1,
     idle: 0,
     orderResults: [],
     extra: 0,
@@ -1182,11 +1463,21 @@ function conclude(s, id) {
 }
 if (typeof module !== 'undefined')
   module.exports = {
+    clientTerm,
+    promote,
     combos,
     nextCombo,
     activateCombo,
     macroPower,
     botInterval,
+    briefs,
+    salesFee,
+    salesQuote,
+    migrateSales,
+    lockedRole,
+    agentBoost,
+    editorAutomation,
+    planRequests,
     shippingQuote,
     betaChance,
     maintain,
