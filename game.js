@@ -1023,7 +1023,7 @@ function issue() {
         .join(' · ') || 'No improvement') +
         (cut ? ' · −' + cut + '% fee' : ' · free'),
       '+' +
-        premium +
+        (premium + (s.synergies.rush && !s.pressure ? 4 : 0)) +
         '% fee · +' +
         (s.skills[2] >= 4 ? 10 : 35) +
         '% bug risk on new lines',
@@ -1102,7 +1102,7 @@ let samples = [],
   lastPaint = ''
 function benchmark() {
   return (
-    2 * tapSize(s) * (has(s, 7) ? 1 + 3 / effect(s, 7) : 1) +
+    2 * tapSize(s) * (has(s, 7) ? 1 + (macroPower(s) - 1) / effect(s, 7) : 1) +
     (burstSize(s) / 4) * (has(s, 1) ? 1 + 1 / effect(s, 1) : 1) +
     passive(s)
   )

@@ -214,14 +214,85 @@ const research = [
   },
 ]
 const effect = (s, i) => research[i].value[s.perks[i] - 1] ?? 0
-const perkText = (i, n) => research[i].describe(research[i].value[n - 1])
+function perkText(i, n, state) {
+  const x = research[i].value[n - 1]
+  if (i === 7 && state?.synergies.macro)
+    return 'Every ' + x + ' presses · 4.5× lines or 3× fixing power'
+  if (i === 8 && state?.synergies.bot)
+    return 'Repeat past projects for stars every ' + x * 0.9 + 's · no cash'
+  return research[i].describe(x)
+}
 const modes = ['Standard', 'Vibe coding', 'AI reviewer']
 const policies = [
   ['Build systems', '+4% lines written'],
   ['Quality culture', '−20% bug risk'],
   ['Client relations', '+12% base fee'],
 ]
+// Only purchases qualify. Reading the matching letter activates the effect once.
+const combos = [
+  {
+    id: 'duck',
+    name: 'Duck-driven development',
+    parts: 'Rubber duck Lv 3 + Test suite Lv 5',
+    ready: (s) => s.perks[0] >= 3 && s.up[1] >= 5,
+    body: 'You fixed it halfway through explaining it to the duck. We’ve promoted the duck to Principal Engineer.',
+    bonus: 'The last bug takes half the work to fix.',
+  },
+  {
+    id: 'macro',
+    name: 'Keyboard shortcuts',
+    parts: 'Macro pad Lv 2 + Code editor Lv 3',
+    ready: (s) => s.perks[7] >= 2 && s.up[5] >= 3,
+    body: 'IT found a key that writes an entire function. We put it next to Delete to keep things interesting.',
+    bonus: 'Macro presses write 4.5× lines instead of 4×.',
+  },
+  {
+    id: 'pair',
+    name: 'Pair programming',
+    parts: 'Two developers + Profiler Lv 3',
+    ready: (s) => s.up[4] >= 2 && s.up[6] >= 3,
+    body: 'We sat a tester next to a developer. The bug was reported, reproduced and fixed before anyone could open a ticket. Please never let Procurement find out.',
+    bonus: 'Engineering works 6% faster while someone is assigned to Quality.',
+  },
+  {
+    id: 'rush',
+    name: 'Expedited paperwork',
+    parts: 'Verbose mode Lv 2 + Build servers Lv 2',
+    ready: (s) => s.perks[2] >= 2 && s.up[7] >= 2,
+    body: 'Your servers now generate the rush invoice before the client finishes typing “quick question”. Finance has asked for a demo.',
+    bonus:
+      'Take a rush order to earn an extra 4% of the base fee, once per project.',
+  },
+  {
+    id: 'bot',
+    name: 'Night shift',
+    parts: 'Maintenance bot Lv 1 + Coding agents Lv 2',
+    ready: (s) => s.perks[8] >= 1 && s.up[3] >= 2,
+    body: 'The maintenance bot has delegated its stand-up to an agent. The agent reports that the bot is busy. This has freed up a surprising amount of time.',
+    bonus: 'Background repeats take 10% less time.',
+  },
+]
+function nextCombo(s) {
+  if (
+    s.history.length < s.nextComboAt ||
+    combos.some((c) =>
+      s.letters.some((m) => m.id === 'combo-' + c.id && !m.read),
+    )
+  )
+    return
+  return combos.find((c) => !s.synergies[c.id] && c.ready(s))
+}
+function activateCombo(s, combo) {
+  if (!combo || s.synergies[combo.id] || !combo.ready(s)) return false
+  s.synergies[combo.id] = true
+  s.nextComboAt = s.history.length + 3
+  return true
+}
+const macroPower = (s) => (s.synergies.macro ? 4.5 : 4)
+const botInterval = (s) => effect(s, 8) * (s.synergies.bot ? 0.9 : 1)
 const initial = () => ({
+  synergies: {},
+  nextComboAt: 0,
   policy: [0, 0, 0],
   job: 0,
   repeatId: null,
@@ -467,6 +538,7 @@ const idleSpeed = (s) =>
   s.phase === 'build' && s.idle >= 5 ? 1 + 0.04 * s.up[6] : 1
 const teamRate = (s) =>
   idleSpeed(s) *
+  (s.synergies.pair && s.staff[1] ? 1.06 : 1) *
   (managing(s) ? 2 : 1) *
   (s.staff[0] + specialists(s, 0)) *
   engineerRate(s)
@@ -573,6 +645,7 @@ function invoice(s, betaStar = false) {
         s.policy[2] * 0.12 +
         ((s.sales + salesRate(s) * (target - s.done)) / target) * 0.12 +
         effect(s, 2) / 100 +
+        (s.synergies.rush && s.pressure ? 0.04 : 0) +
         s.extra +
         (s.extraDeal || 0)),
   )
@@ -621,6 +694,7 @@ function invoice(s, betaStar = false) {
 const canLicense = (s) =>
   s.repeatId == null && s.job >= 3 && s.job < jobs.length - 1
 // Charge each bug separately so a large AI burst pays the same as many taps.
+const duckDriven = (s) => !!s.synergies.duck
 const difficulty = (s) =>
   1 + Math.min(4, Math.max(0, s.found - 1) * 0.26) / s.bugs ** 1.4
 function fix(s, work) {
@@ -633,7 +707,7 @@ function fix(s, work) {
       s.staff[3] +
       specialists(s, 3))
   while (s.bugs && budget > 0) {
-    const cost = difficulty(s)
+    const cost = difficulty(s) / (s.bugs === 1 && duckDriven(s) ? 2 : 1)
     const needed = cost * (1 - s.repair)
     if (budget + 1e-8 < needed) {
       s.repair += budget / cost
@@ -690,7 +764,7 @@ function tap(s, random) {
     return
   }
   s.idle = 0
-  s.part += tapSize(s) * (macro ? 4 : 1)
+  s.part += tapSize(s) * (macro ? macroPower(s) : 1)
   s.taps++
   const count = Math.floor(s.part + 1e-8)
   s.part = Math.max(0, s.part - count)
@@ -757,7 +831,9 @@ function tick(s, dt, random) {
       choice,
       lines: s.done - done,
       fixed: Math.max(0, bugs - s.bugs),
-      feeChange: Math.round((s.extra - extra) * 100),
+      feeChange:
+        Math.round((s.extra - extra) * 100) +
+        (choice === 2 && s.synergies.rush && s.pressure === 1 ? 4 : 0),
     })
   }
 }
@@ -942,7 +1018,7 @@ function repeatPreview(s, id) {
 // A maintenance run is unbilled. Keep it separate from manual work and receipts.
 function maintain(s, seconds) {
   if (!has(s, 8) || s.phase === 'end') return
-  const interval = effect(s, 8)
+  const interval = botInterval(s)
   s.maintenanceTime += seconds
   while (s.maintenanceTime >= interval) {
     s.maintenanceTime -= interval
@@ -1106,6 +1182,11 @@ function conclude(s, id) {
 }
 if (typeof module !== 'undefined')
   module.exports = {
+    combos,
+    nextCombo,
+    activateCombo,
+    macroPower,
+    botInterval,
     shippingQuote,
     betaChance,
     maintain,

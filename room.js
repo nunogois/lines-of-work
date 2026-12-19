@@ -341,7 +341,11 @@ function room() {
       s.perks[0] +
       ' · ' +
       effect(s, 0) +
-      '× manual fixing speed</div>'
+      '× manual fixing speed' +
+      (duckDriven(s)
+        ? '<br>Duck-driven development · Half the work for the last bug'
+        : '') +
+      '</div>'
     : ''
   // Pixel models of purchased hardware and software.
   function item(label, pixels) {
@@ -384,7 +388,7 @@ function room() {
         ' · Lv ' +
         s.perks[7] +
         ' · ' +
-        perkText(7, s.perks[7]),
+        perkText(7, s.perks[7], s),
       '<path fill="#31273c" d="M0 3h18v13H0z"/><path fill="#edb793" d="M2 5h4v4H2zm5 0h4v4H7zm5 0h4v4h-4zM2 10h14v4H2z"/>',
     )
   if (s.up[2])

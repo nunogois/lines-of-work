@@ -24,7 +24,7 @@ function specialtyText(c) {
 function updateBotClock() {
   if ($('botClock'))
     $('botClock').textContent = clock(
-      Math.ceil(effect(s, 8) - s.maintenanceTime),
+      Math.ceil(botInterval(s) - s.maintenanceTime),
     )
 }
 function interview() {
@@ -215,9 +215,9 @@ function perks() {
       const next = item.stars[level]
       const text =
         next == null
-          ? perkText(i, level)
+          ? perkText(i, level, s)
           : (offered(s, i) ? '' : 'At ' + next + '★ · ') +
-            perkText(i, level + 1)
+            perkText(i, level + 1, s)
       return (
         '<button class="buy" id="perk' +
         i +
@@ -573,6 +573,16 @@ function letter(id, subject, body, read = false) {
   if (!s.letters.some((m) => m.id === id))
     s.letters.unshift({ id, subject, body, read })
 }
+function synergyMail() {
+  const next = nextCombo(s)
+  if (next) letter('combo-' + next.id, 'Synergy · ' + next.name, next.body)
+  const active = combos.filter((c) => s.synergies[c.id])
+  $('combos').hidden = !active.length
+  $('comboTitle').textContent = 'Synergies · ' + active.length + ' unlocked'
+  $('comboList').innerHTML = active
+    .map((c) => '<p><b>' + c.name + '</b><br>' + c.bonus + '</p>')
+    .join('')
+}
 function mailroom() {
   letter(
     'welcome',
@@ -662,20 +672,35 @@ function mailroom() {
       )
     }
   achievements()
+  synergyMail()
   for (const read of [true, false]) {
     const box = $(read ? 'readMail' : 'letters')
     box.replaceChildren()
     for (const m of s.letters.filter((m) => m.read === read)) {
       const button = document.createElement('button')
       button.className = 'small'
-      button.textContent = m.subject + ' ↗'
+      const combo = combos.find((c) => m.id === 'combo-' + c.id)
+      button.textContent =
+        (combo && !read ? 'Unlock · ' + combo.name : m.subject) + ' ↗'
       button.onclick = () => {
+        const unlocked = combo && !m.read && activateCombo(s, combo)
         m.read = true
+        if (unlocked) render()
         show(
-          '<h2 id="subject"></h2><p id="message"></p>' + btn('ok', 'Close'),
+          combo
+            ? '<div class="comboMail"><div class="row briefHead"><h2 id="subject"></h2>' +
+                btn('ok', 'Close', 'secondary') +
+                '</div><p class="mint">' +
+                combo.bonus +
+                '</p><small>' +
+                combo.parts +
+                '</small><p id="message"></p></div>'
+            : '<h2 id="subject"></h2><p id="message"></p>' + btn('ok', 'Close'),
           true,
         )
-        $('subject').textContent = m.subject
+        $('subject').textContent = unlocked
+          ? 'Unlocked · ' + combo.name
+          : m.subject
         $('message').textContent = m.body
         on('ok', closeModal)
         mailroom()
