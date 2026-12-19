@@ -1330,6 +1330,16 @@ dialog .small {
   display: grid;
   gap: 0.6em;
 }
+#modal:has(#repeatList) .row {
+  flex-wrap: nowrap;
+}
+#modal:has(#repeatList) h2 {
+  font-size: 1.15em;
+}
+.replayHelp {
+  display: block;
+  margin-bottom: 0.6em;
+}
 #repeatList {
   display: grid;
   gap: 0.45em;
@@ -2318,3 +2328,19 @@ dialog .small {
   #titleScreen .twinkle:nth-child(odd) {animation-delay:-1.3s}
 }
 @keyframes titleBlink {to {opacity:.15}}
+
+#crt #dock button.hasNew {
+  border-color: #ffda84;
+  color: #ffda84;
+  background: #493921;
+  box-shadow: inset 0 0 0 1px #ffda84;
+}
+#crt #apps .justUnlocked {
+  outline: 2px solid #ffda84;
+  outline-offset: -2px;
+}
+#crt #apps #botClock.justUnlocked,
+#crt #apps #teamStatus.justUnlocked {
+  color: #ffda84;
+  outline: none;
+}

@@ -152,7 +152,7 @@ const research = [
     stars: [3, 12, 32, 72, 128, 185],
     cost: [24, 160, 1600, 9000, 44000, 185000],
     value: [1.25, 1.5, 1.75, 2, 2.25, 2.5],
-    describe: (x) => x + '× manual bug-fixing speed',
+    describe: (x) => x + '× manual fixing power',
   },
   {
     name: 'Stack Overflow',
@@ -214,11 +214,11 @@ const research = [
   {
     name: 'Maintenance bot',
     job: 40,
-    stars: [0, 110, 180],
-    cost: [8000, 42000, 175000],
-    value: [180, 120, 75],
+    stars: [0, 110, 180, 285],
+    cost: [8000, 42000, 175000, 850000],
+    value: [180, 120, 75, 45],
     describe: (seconds) =>
-      'Repeat past projects for stars every ' + seconds + 's · no cash',
+      'Replay a project every ' + seconds + 's · stars only',
   },
 ]
 const effect = (s, i) => research[i].value[s.perks[i] - 1] ?? 0
@@ -236,14 +236,14 @@ function perkText(i, n, state) {
         : '')
     )
   if (i === 8 && state?.synergies.bot)
-    return 'Repeat past projects for stars every ' + x * 0.8 + 's · no cash'
+    return 'Replay a project every ' + x * 0.8 + 's · stars only'
   return research[i].describe(x)
 }
 const modes = ['Standard', 'Vibe coding', 'AI reviewer']
 const policies = [
-  ['Build systems', '+4% output · +12% after a repeat'],
-  ['Quality culture', '−20% bug risk · +6% fee if bug-free'],
-  ['Client relations', '+12% base fee · +20% new license income'],
+  ['Build systems', 'Work 4% faster, or 12% faster on the job after a replay'],
+  ['Quality culture', '20% fewer bugs and 6% more pay for bug-free work'],
+  ['Client relations', 'Earn 12% more base pay and 20% more from new licenses'],
 ]
 const leadership = [
   ['Player-coach', 'Every 8th key boosts Engineering and Release by 30% for 5s'],
@@ -390,7 +390,7 @@ const initial = () => ({
   maintenanceStars: 0,
   listPrices: [],
   offerRead: false,
-  studioNews: false,
+  seenOptions: null,
   revisionTarget: null,
   skills: [0, 0, 0, 0],
   orders: -1,
@@ -471,9 +471,15 @@ const activeJob = (s) =>
   s.repeatId == null
     ? (s.agreedTarget ? { ...jobs[s.job], target: s.agreedTarget } : jobs[s.job])
     : repeatJob(s.repeatId, s.revisionTarget ?? undefined)
-// Older contracts get a compatibility pass sized to the current toolchain.
-const revisionSize = (s, id) =>
-  Math.ceil(Math.max(jobs[id].target, jobs[s.job].target * 0.38))
+// Reuse existing work, including on a finale followed by a smaller contract.
+// Save the target at kickoff so unfinished replays keep their agreed scope.
+function revisionSize(s, id) {
+  const target = jobs[s.job].target
+  const reuse = lateProjectScale(s)
+  const minimum = target * (0.38 - 0.1 * reuse)
+  const maximum = target * (0.8 - 0.3 * reuse)
+  return Math.ceil(Math.min(maximum, Math.max(minimum, jobs[id].target)))
+}
 function start(s, id, random = Math.random) {
   if (
     s.phase !== 'choose' ||
@@ -496,8 +502,12 @@ function start(s, id, random = Math.random) {
   s.phase = 'build'
   return true
 }
-// Each branch is a chain. Even an exceptional career cannot fill all branches.
-const milestones = [3, 7, 15, 30, 55, 90, 140, 205]
+// Keep the original specialization curve. The extra points reward
+// repeat play and can all be earned by the start of the final chapter.
+const milestones = [
+  3, 7, 15, 30, 55, 90, 140, 205,
+  275, 350, 425, 500, 575, 650, 725, 800,
+]
 const points = (s) => milestones.filter((n) => s.stars >= n).length
 const visibleTiers = (s) => Math.min(4, points(s))
 const unused = (s) => points(s) - s.skills.reduce((a, b) => a + b, 0)
@@ -596,7 +606,22 @@ const editorBoost = (n) =>
 // suite adds scaffolding, so late tiers still focus on preventing bugs.
 const testLines = 0.11
 const manualBase = (s) => keyboard(s.up[0]) + (s.up[1] ? testLines : 0)
-const tapSize = (s) => manualBase(s) * power(s) * editorBoost(s.up[5])
+// Integrating large batches gets progressively more expensive. Scale the rate
+// before applying elapsed time or tap credit, independent of input cadence.
+const lateProjectScale = (s) => Math.max(0, Math.min(1, (s.job - 36) / 24))
+function sustainedRate(rate, threshold, exponent) {
+  return rate > threshold ? threshold * (rate / threshold) ** exponent : rate
+}
+function lineRate(s, rate, share) {
+  const scale = lateProjectScale(s)
+  if (!scale || s.phase === 'end') return rate
+  // Current tooling works just as fast on an older project. A shorter
+  // replay should not reduce the throughput of every upgrade.
+  const limit = jobs[s.job].target * share / scale
+  return sustainedRate(rate, limit * (1 - 0.35 * scale), 0.45)
+}
+const tapSize = (s) =>
+  lineRate(s, manualBase(s) * power(s) * editorBoost(s.up[5]), 0.014)
 const fixSize = (s) => keyboard(s.up[0]) * power(s) * editorBoost(s.up[5])
 const assistantWork = (n) => (n ? Math.round(assistant(n + 5) * 4) : 0)
 // Shared editor tooling speeds up builds and automated fixes.
@@ -604,11 +629,12 @@ const editorAutomation = (s) => 1 + 0.035 * s.up[5]
 const agentBoost = (s) => editorAutomation(s) * (1 + 0.01 * s.up[0])
 const agentWork = (n) => (n ? Math.round(agents(n + 6) * 2.9) : 0)
 const engineerRate = (s) =>
-  editorAutomation(s) *
-  3 *
-  keyboard(s.up[0]) *
-  1.15 ** Math.min(3, s.up[0] - 6) *
-  power(s)
+  lineRate(
+    s,
+    editorAutomation(s) * 3 * keyboard(s.up[0]) *
+      1.15 ** Math.min(3, s.up[0] - 6) * power(s),
+    0.0026,
+  )
 const managing = (s) => s.skills[3] >= 1 && s.idle >= 5
 const coverage = (s) =>
   s.skills[3] >= 4 ? s.staff.filter(Boolean).length * 0.22 : 0
@@ -704,15 +730,14 @@ const teamRate = (s) =>
 
 const burstSize = (s) =>
   s.up[2]
-    ? Math.round((assistantWork(s.up[2]) + agentWork(s.up[3]) * 0.9) * power(s))
+    ? Math.round(lineRate(s, (assistantWork(s.up[2]) + agentWork(s.up[3]) * 0.9) * power(s), 0.058))
     : 0
 const passive = (s) =>
   teamRate(s) +
   idleSpeed(s) *
     agentBoost(s) * delegation(s) *
-    agentWork(s.up[3]) *
+    lineRate(s, agentWork(s.up[3]) * power(s), 0.012) *
     (managing(s) ? 1 + coverage(s) : 1) *
-    power(s) *
     (s.boost > 0 ? 1.5 : has(s, 6) && s.idle >= 5 ? effect(s, 6) : 1)
 // Separate defect frequency from effort and payout impact per defect.
 // Make defects more common on small projects without inflating large projects.
@@ -871,7 +896,7 @@ const canLicense = (s) =>
 const duckDriven = (s) => !!s.synergies.duck
 const difficulty = (s) =>
   1 + Math.min(4, Math.max(0, s.found - 1) * 0.26) / s.bugs ** 1.4
-function fix(s, work) {
+function fix(s, work, units, automatic = false) {
   if (!s.bugs || !work) return
   let budget =
     (work / fixCost(s)) *
@@ -880,6 +905,16 @@ function fix(s, work) {
       0.5 * (s.staff[1] + specialists(s, 1)) +
       s.staff[3] +
       specialists(s, 3))
+  const scale = lateProjectScale(s)
+  if (scale) {
+    // Base the rate on all bugs found, so audits save time and the last
+    // few bugs don't slow to a crawl. Small batches can still finish at once.
+    const batch = Math.max(12, s.found)
+    const threshold = batch * (automatic ? 0.06 : 0.115) / scale ** 2
+    const reuse = s.repeatId == null ? 1 : 1 + scale
+    budget = sustainedRate(budget, threshold * (1 - 0.22 * scale) * reuse, 0.28)
+  }
+  budget *= units
   while (s.bugs && budget > 0) {
     const cost = difficulty(s) / (s.bugs <= 3 && duckDriven(s) ? 2 : 1)
     const needed = cost * (1 - s.repair)
@@ -943,9 +978,9 @@ function tap(s, random) {
     if (s.taps % 8 === 0 && s.up[3]) s.boost = 15
     fix(
       s,
-      weight *
-        (fixSize(s) * (1.5 * (effect(s, 0) || 1)) * (macro ? 3 : 1) +
-          (s.taps % 8 === 0 ? burstSize(s) : 0)),
+      fixSize(s) * (1.5 * (effect(s, 0) || 1)) * (macro ? 3 : 1) +
+        (s.taps % 8 === 0 ? burstSize(s) : 0),
+      weight,
     )
     return
   }
@@ -1000,13 +1035,9 @@ function tick(s, dt, random) {
       : 0
   if (s.phase === 'review') {
     const team = (s.staff[3] + specialists(s, 3)) * engineerRate(s) * coachBoost(s)
-    fix(
-      s,
-      ((passive(s) + team) * dt + prompt) *
-        1.6 *
-        (1 + 0.05 * s.perks[7]) *
-        (releaseHelp(s) ? 2 : 1),
-    )
+    const rate = 1.6 * (1 + 0.05 * s.perks[7]) * (releaseHelp(s) ? 2 : 1)
+    fix(s, (passive(s) + team) * rate, dt, true)
+    if (prompt) fix(s, prompt * rate, 1, true)
     s.boost = Math.max(0, s.boost - dt)
     return
   }
@@ -1806,6 +1837,7 @@ if (typeof module !== 'undefined')
     purchase,
     offered,
     priceOf,
+    milestones,
     visibleTiers,
     research,
     burstSize,

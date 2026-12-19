@@ -24,7 +24,7 @@ function specialtyText(c) {
 function updateBotClock() {
   if ($('botClock'))
     $('botClock').textContent = clock(
-      Math.ceil(botInterval(s) - s.maintenanceTime),
+      Math.max(0, Math.ceil(botInterval(s) - s.maintenanceTime)),
     )
 }
 function interview() {
@@ -166,9 +166,9 @@ function employees() {
           pc(1 - 0.72 ** qa) +
           ' bug risk · +' +
           pc(qa * 0.5) +
-          ' fix speed',
+          ' fixing power',
         salesText(c),
-        'Auto-fix after coding · +' + pc(release) + ' fix speed',
+        'Auto-fix after coding · +' + pc(release) + ' fixing power',
       ]
       return `<div class="employee"><div class="person">${portrait(i, c.trait)}
       <div><b>${c.name}</b> · ${pc(wage(s, c.trait))} payroll
@@ -333,8 +333,6 @@ function perks() {
   choices.forEach((i) =>
     on('perk' + i, () => {
       if (!purchase(s, i)) return
-      if ((i === 3 || i === 4 || i === 8) && s.perks[i] === 1)
-        s.studioNews = true
       beep(890, 0.25)
       notice(research[i].name + ' · Lv ' + s.perks[i])
       render()
@@ -548,7 +546,7 @@ const branches = [
     ['Lint rules', '−20% bug risk'],
     [
       'Beta testers',
-      'Clean repeats can earn +1★ · 1 in 3 chance, guaranteed after two misses',
+      'Match or beat your record with no bugs for +1★ · 1 in 3 chance, guaranteed after two misses',
     ],
     ['Peer review', '+1★ per project · Free audits'],
     ['Certification', '−15% bug risk · +70% base fee at 5★ or more'],
@@ -567,7 +565,7 @@ const branches = [
     ['Auto-prompt', '+1 policy slot · Auto-prompt every 6s idle'],
     [
       'Team leads',
-      'Each staffed role adds 4% engineering speed and 22% idle agent speed · Unlock batch prompts',
+      'Each staffed role adds 4% engineering speed and 22% idle agent speed · Unlock double AI prompts',
     ],
   ],
 ]
@@ -576,16 +574,19 @@ function skillTree() {
   const visible = branches.slice(0, s.up[4] ? 4 : 3)
   if (selectedBranch >= visible.length) selectedBranch = 0
   const left = unused(s),
-    next = milestones[points(s)]
+    earned = points(s),
+    next = milestones[earned]
   const edit = planning(s)
   $('skills').innerHTML =
     pair('<h2>Specializations</h2>', left + ' available') +
     '<p>' +
-    s.stars +
-    ' ★' +
-    (next ? ' · Next point at ' + next + ' ★' : ' · All points earned') +
+    earned + '/' + milestones.length + ' points · ' + s.stars + '★' +
+    (next ? ' · Next at ' + next + '★' : ' · All points earned') +
     (edit ? '' : ' · Edit between jobs') +
     '</p>' +
+    (!s.up[4] && earned > 12
+      ? '<p>Hire a developer to unlock Management.</p>'
+      : '') +
     '<div class="branchPicker">' +
     visible
       .map(
@@ -621,14 +622,14 @@ function skillTree() {
                 text =
                   '+4% engineering speed per staffed role' +
                   (s.up[3] ? ' · +22% idle agent speed per staffed role' : '') +
-                  (s.up[2] ? ' · Unlock batch prompts' : '')
+                  (s.up[2] ? ' · Unlock double AI prompts' : '')
               const owned = j < n,
                 undo = owned && j === n - 1
               const enabled = edit && (undo || (j === n && left))
               return (
                 '<button data-branch="' +
                 i +
-                '" data-step="' +
+                '" data-tier="' + j + '" data-step="' +
                 (owned ? -1 : 1) +
                 '" class="' +
                 (owned ? 'learned' : '') +
@@ -654,7 +655,7 @@ function skillTree() {
   for (const button of $('skills').querySelectorAll('[data-track]'))
     button.onclick = () => {
       selectedBranch = Number(button.dataset.track)
-      skillTree()
+      selectTab(3)
     }
   for (const el of $('skills').querySelectorAll('button[data-branch]:enabled'))
     el.onclick = () => {
@@ -703,6 +704,13 @@ function mailroom() {
       'skills',
       'HR · Professional development',
       'Spend your points in Specializations. You can move them for free between jobs. If anyone asks, we spent the afternoon going over this together.',
+    )
+  if (points(s) >= 8)
+    letter(
+      'mastery',
+      'HR · We found the second page',
+      'You can earn all ' + milestones.length + ' points at ' + milestones.at(-1) +
+        '★. Replay old projects and beat their best ratings to keep earning stars. Apparently the promotion form was double-sided.',
     )
   if (s.job >= 3)
     letter(
@@ -789,6 +797,7 @@ function mailroom() {
       const button = document.createElement('button')
       button.className = 'small'
       const combo = combos.find((c) => m.id === 'combo-' + c.id)
+      if (combo && !read) button.dataset.combo = combo.id
       button.textContent =
         (combo && !read ? 'Unlock · ' + combo.name : m.subject) + ' ↗'
       button.onclick = () => {
@@ -815,6 +824,7 @@ function mailroom() {
         $('message').textContent = m.body
         on('ok', closeModal)
         mailroom()
+        highlightOptions()
         indicators()
         save()
       }
@@ -839,10 +849,8 @@ function achievements() {
   }
   $('tabs').children[5].hidden = !s.badges.length
   $('trophies').innerHTML = badges
-    .filter(([, name]) => s.badges.includes(name))
-    .map(
-      ([, name, goal]) =>
-        '<div class="trophy earned"><b>★ ' +
+    .map(([, name, goal], i) => !s.badges.includes(name) ? '' :
+        '<div class="trophy earned" data-badge="' + i + '"><b>★ ' +
         name +
         '</b><small>' +
         goal +
