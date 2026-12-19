@@ -213,11 +213,6 @@ dialog .primary {
   margin-top: 8px;
   padding-top: 6px;
 }
-#stars {
-  color: #ffcb78;
-  font-size: 20px;
-  letter-spacing: 2px;
-}
 #archive {
   max-height: 50vh;
   overflow: auto;
@@ -409,14 +404,14 @@ dialog:focus {
 }
 .offers {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px dashed #47615e;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 8px;
 }
 .offers button {
   width: 100%;
+  min-width: 0;
+  min-height: 44px;
   text-align: left;
   background: #203d40;
   color: var(--paper);
@@ -437,12 +432,6 @@ dialog:focus {
 .offers #next span {
   color: #2c5443;
 }
-.rerun {
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
-
 .offers button:hover {
   filter: brightness(1.13);
 }
@@ -542,10 +531,6 @@ dialog:focus {
 }
 #receipt details p {
   line-height: 1.55;
-}
-#stars small {
-  font-size: 12px;
-  letter-spacing: 0;
 }
 /* Foreground controls sit over two continuous planes in the room. */
 main {
@@ -835,9 +820,6 @@ main {
   }
   #work #status {
     max-width: 60%;
-  }
-  #board .row {
-    gap: 4px;
   }
   #board .offers button {
     font-size: clamp(10px, 2.7cqw, 12px);

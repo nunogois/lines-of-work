@@ -158,10 +158,6 @@ main .station {
   min-height: 0;
   font-size: clamp(12px, 1.8cqw, 18px);
 }
-#board .offers {
-  padding-top: 0.8vh;
-  margin-top: 0.8vh;
-}
 #board .offers button {
   padding: clamp(6px, 1vh, 14px);
 }
@@ -374,16 +370,6 @@ dialog .small {
   }
   #projectApp #project {
     font-size: clamp(15px, 4.6cqw, 21px);
-  }
-  #board #stars {
-    font-size: 13px;
-    letter-spacing: 0;
-  }
-  #board .offers {
-    grid-template-columns: 1fr;
-  }
-  #board .rerun {
-    grid-template-columns: 1fr 1fr;
   }
   #board .offers b {
     margin: 2px 0;
@@ -812,18 +798,11 @@ dialog .small {
 #projectApp #board {
   position: relative;
   z-index: 2;
-  width: min(100%, 66ch);
+  width: min(100%, 82ch);
   overscroll-behavior: contain;
-}
-#board .offers {
-  margin-top: 0.45em;
-  padding-top: 0.45em;
 }
 #board .offers button {
   line-height: 1.2;
-}
-#board .rerun button {
-  min-width: 0;
 }
 #reviewNote {
   text-align: center;
@@ -832,11 +811,11 @@ dialog .small {
 }
 @container (max-width:560px) {
   #board .offers {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
-  #board .rerun {
-    grid-template-columns: 1fr 1fr;
+  #board #next {
+    grid-column: 1 / -1;
   }
   #board .offers button {
     padding: 5px;
@@ -1299,10 +1278,9 @@ dialog .small {
   min-width: 0;
   background: #112829;
 }
-#older span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+#older > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
   flex: 1;
 }
 #older small {
@@ -1315,7 +1293,6 @@ dialog .small {
   color: var(--mint);
 }
 #board #repeat {
-  min-height: 44px;
   background: #ffca84;
   border-color: #ffe0ad;
   color: var(--ink);
@@ -1332,9 +1309,6 @@ dialog .small {
   flex-wrap: wrap;
   gap: 0.1em 0.7em;
 }
-#repeatQuote > span {
-  white-space: nowrap;
-}
 #board #repeat small {
   display: block;
   margin-top: 0.3em;
@@ -1345,9 +1319,6 @@ dialog .small {
 }
 #older .projectIcon {
   margin: 0;
-}
-#board .rerun {
-  grid-template-columns: minmax(0, 1fr);
 }
 #modal:has(#repeatList) {
   padding: 0 3% 1em;
@@ -1395,16 +1366,6 @@ dialog .small {
   font-size: 1.55em;
   margin: 0;
 }
-@container (max-width:560px) {
-  #board .rerun {
-    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.3fr);
-  }
-  #board #older span {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
 .branches:has(section:nth-child(4)) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -1543,13 +1504,6 @@ dialog .small {
 }
 #work .cleared #bugMeter {
   --meter-color: #276650;
-}
-#board .receipt {
-  margin-bottom: 0.55em;
-  font-weight: bold;
-}
-#board .receipt b {
-  white-space: nowrap;
 }
 :is(#work, .briefStats) .projectLines {
   background: #153e35;
@@ -1993,6 +1947,7 @@ dialog .small {
 }
 #board .releaseNews {
   display: flex;
+  margin-bottom: 0.45em;
   align-items: center;
   gap: 0.25em 0.85em;
   flex-wrap: wrap;
@@ -2006,10 +1961,6 @@ dialog .small {
 @container (max-width:560px) {
   #board .releaseNews {
     font-size: 0.9em;
-  }
-  #projectApp #board .offers {
-    margin-top: 0.25em;
-    padding-top: 0.25em;
   }
   #projectApp #board .offers button {
     padding-block: 3px;

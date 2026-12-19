@@ -1477,18 +1477,6 @@ function board() {
       s.stars - (r.earnedStars ?? r.stars) < item.stars[s.perks[i]],
   )
   $('board').innerHTML =
-    '<div class="row receipt"><span>' +
-    projectIcons[r.job] +
-    jobs[r.job].name +
-    '</span><b class="mint">+' +
-    money(r.net) +
-    '</b></div>' +
-    '<div class="row"><span id="stars">' +
-    ratingText(r.stars) +
-    '</span><span>' +
-    short(r.bugs) +
-    (r.bugs === 1 ? ' bug' : ' bugs') +
-    '</span></div>' +
     '<div class="releaseNews">' +
     (r.betaStar ? '<small class="mint">Beta testers +1★</small>' : '') +
     (newPoint && unused(s)
@@ -1511,7 +1499,7 @@ function board() {
     '★' + termLabel(null) +
     (referenceReady(s) ? '<small style="display:block;color:inherit">Reference · +75% output</small>' : '') +
     '</button>' +
-    '<div class="rerun"><button id="older" aria-haspopup="dialog"></button><button id="repeat"></button></div></div>'
+    '<button id="older" aria-haspopup="dialog"></button><button id="repeat"></button></div>'
   const refresh = (chosen) => {
     id = chosen
     const { job, best, stars, net, chance } = playerRepeat(id)
