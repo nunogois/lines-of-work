@@ -447,98 +447,37 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault()
   type(e.code)
 })
-// A few handwritten comments on first contracts only.
-const sourceNotes = new Map([
-  ['Café Menu Page', 'soup is hardcoded'],
-  ['Lost & Found Board', 'TODO explain this'],
-  ['Shift Planner', 'TODO handle Sundays'],
-  ['Parking Meter', 'round up. always.'],
-  ['Meeting Summarizer', 'return "no decision"'],
-  ['Cloud Drive', 'backup of backup'],
-  ['Cozy Farm', 'do not round cows'],
-  ['Open World RPG', 'door is load-bearing'],
-  ['Robot Warehouse', 'forklift has admin'],
-  ['Robot Parliament', 'await majority()'],
-  ['Mars Habitat', 'do not pause on blur'],
-  ['Human Override', 'deprecated'],
-])
+function highlightSource(source) {
+  const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+  return source.replace(/\/\/.*|"(?:\\.|[^"\\])*"?|\b(?:function|return|if|const|let|true|false|null|new)\b|[&<>]/g, token => {
+    if (token.startsWith('//')) return '<span class="codeNote">' + escape(token) + '</span>'
+    if (token.startsWith('"')) return '<span>' + escape(token) + '</span>'
+    if (token.length === 1) return escape(token)
+    return '<b>' + token + '</b>'
+  })
+}
+
+let openFile
 function editor(j) {
-  const fn = j.name.replace(/[^A-Za-z]/g, '')
-  const written = s.done + (s.phase === 'review' ? s.found - s.bugs : 0)
-  const nouns = [
-    'session',
-    'draft',
-    'user',
-    'build',
-    'config',
-    'token',
-    'item',
-    'client',
-    'page',
-    'order',
-    'queue',
-    'report',
-    'result',
-  ]
-  let html = ''
-  for (let i = Math.max(0, written - 24); i <= written; i++) {
-    const seed = Math.imul(i + 1, 2654435761) >>> 0
-    const name = nouns[(seed >>> 8) % nouns.length]
-    const method = [
-      'sync',
-      'fetch',
-      'load',
-      'save',
-      'check',
-      'render',
-      'parse',
-      'queue',
-    ][(seed >>> 15) % 8]
-    const id = seed % 997
-    const samples = [
-      'const ' + name + ' = ' + method + '(' + id + ');',
-      '  if (!' + name + ') return;',
-      'await ' + name + '.' + method + '();',
-      '  cache.set(' + id + ', ' + name + ');',
-      'function ' + method + '_' + id + '() {',
-      '  return ' + name + '.map(run);',
-      '} // ' + fn + ' #' + id,
-      '  log("' + method + ' ' + name + '");',
-      'async function ' + method + '(' + name + ') {',
-      '  flags.enable("' + name + '");',
-      '  assert(' + name + '.ready);',
-      '  return await ' + method + '(' + name + ');',
-      '  ' + name + '.push(task' + id + ');',
-      '  // TODO remove ' + name + ' v' + id,
-    ]
-    let str =
-      i === 0
-        ? 'function build' + fn + '() {'
-        : i >= s.done && s.phase === 'review'
-          ? 'test("fix #' + (i - s.done + 1) + '", ' + method + ');'
-          : samples[(seed >>> 13) % samples.length]
-    if (i === 1 && (s.phase !== 'review' || s.done > i)) {
-      if (s.repeatId == null && sourceNotes.has(j.name)) str = '// ' + sourceNotes.get(j.name)
-      if (s.repeatId != null && s.history.length && !s.history.some(r => r.repeat))
-        str = '// git blame: you'
-    }
-    if (i === written)
-      str = str.slice(
-        0,
-        Math.ceil(str.length * (s.phase === 'review' ? s.repair : s.part)),
-      )
-    html +=
-      '<i>' +
-      String(i + 1).padStart(2, '0') +
-      '</i>' +
-      str
-        .replace(/function|const|return|if/g, '<b>$&</b>')
-        .replace(/".*?"/g, '<span>$&</span>') +
-      (i === written ? '<em class="cursor"></em>' : '\n')
+  const replay = s.repeatId != null
+  const key = j.name + ':' + replay
+  if (openFile?.key !== key) {
+    openFile = { key, ...editorFile(j.name, replay, j.target <= 6) }
+    if (replay && s.history.length && !s.history.some(r => r.repeat))
+      openFile.build = '// git blame: you\n' + openFile.build
   }
-  if (!s.done && !s.part) {
-    html = '<i>01</i>// Type to start<em class="cursor"></em>'
+  const { build, review } = openFile
+  const progress = (s.done + s.part + s.botPart) / j.target
+  let source = progress ? build.slice(0, Math.ceil(build.length * progress)) : '// Type to start'
+  if (s.phase === 'review') {
+    const fixed = s.found ? (s.found - s.bugs + s.repair) / s.found : 0
+    source = build + review.slice(0, Math.ceil(review.length * Math.max(0, fixed)))
   }
+  const html = source.split('\n').map((line, i, lines) => {
+    const caret = i === lines.length - 1 ? '<em class="cursor"></em>' : ''
+    return '<span class="codeLine"><i>' + String(i + 1).padStart(2, '0') + '</i>' +
+      highlightSource(line) + caret + '</span>'
+  }).join('')
   $('editor').classList.toggle('active', !!(s.done || s.part))
   $('code').innerHTML = html
   $('code').scrollTop = $('code').scrollHeight
@@ -576,44 +515,26 @@ function shop() {
       price = shopPrice(s, i),
       next = { ...s, up: s.up.slice() }
     next.up[i]++
-    const showOutput = lateProjectScale(s) > 0 && [0, 5, 7].includes(i)
-    const autoGain = i === 0 || i === 5 || showOutput ? passive(next) - passive(s) : 0
+    const showOutput = [0, 5, 7].includes(i)
+    const autoGain = showOutput ? passive(next) - passive(s) : 0
     const automatic =
       autoGain > 0
         ? ' · +' + short(autoGain) + ' auto lines/s'
         : s.up[4]
           ? ' · Faster team builds'
           : ''
-    const effects = [
-      'Base ' +
-        short(manualBase(s)) +
-        ' → ' +
-        short(manualBase(next)) +
-        ' lines/press' +
-        automatic,
-      '−6% bug risk' + (!n ? ' · +' + testLines + ' test lines/press' : '') +
-        ([4, 10].includes(n) ? ' · +1★ quality' : ''),
-      '+' + short(burstSize(next) - burstSize(s)) + ' lines / 8 presses',
-      '+' + short(passive(next) - passive(s)) + ' lines/sec',
-      '+' +
-        short(engineerRate(s)) +
-        ' lines/s · ' +
-        pc(wage(s, 1)) +
-        '–' +
-        pc(wage(s, 0)) +
-        ' payroll',
-      'Keyboard ×' + editorBoost(n) + ' → ×' + editorBoost(n + 1) + automatic,
-      '+12% base fixing power',
-      'Lines written ×' +
-        fmt(serverBoost(n)) +
-        ' → ×' +
-        fmt(serverBoost(n + 1)) +
-        ' · +5% automatic lines after 5s idle',
-    ]
     const effect = showOutput
       ? short(tapSize(s)) + ' → ' + short(tapSize(next)) + ' lines/press' + automatic +
         (i === 7 ? ' · +5% idle output' : '')
-      : effects[i]
+      : {
+          1: '−6% bug risk' + (!n ? ' · Faster coding' : '') +
+            ([4, 10].includes(n) ? ' · +1★ quality' : ''),
+          2: '+' + short(burstSize(next) - burstSize(s)) + ' lines / 8 presses',
+          3: '+' + short(passive(next) - passive(s)) + ' lines/sec',
+          4: '+' + short(engineerRate(s)) + ' lines/s · ' +
+            pc(wage(s, 1)) + '–' + pc(wage(s, 0)) + ' payroll',
+          6: '+12% base fixing power',
+        }[i]
     // Compare with the first quote seen for this exact tier, including AI repricing.
     if (Number.isFinite(price) && eligible(s, i) && s.listPrices[i]?.tier !== n)
       s.listPrices[i] = { tier: n, price }
@@ -771,7 +692,7 @@ function ordersPanel() {
   const descriptions = [
     'You choose how to reply.',
     'Finish sooner. Some shortcuts cost money.',
-    'Always check for bugs.',
+    'Go for stars and fewer bugs.',
     'Take the bonus. Some deals require zero bugs.',
     'Go for a star. Otherwise take cash.',
   ]
@@ -1049,7 +970,7 @@ function issue() {
   on('brief', () => {
     if (!available(s)) return
     if (question) return showQuestion(questionFor(s))
-    const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal } =
+    const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal, cleanTip } =
       options(s)
     const baseline = forecast(s)
     const forecasts = choices.map((_, i) => forecast(s, i))
@@ -1058,49 +979,41 @@ function issue() {
     const expected = Math.round(lines * reuseRisk)
     const remaining = activeJob(s).target - s.done
     const savedPercent = Math.round(100 * lines / remaining)
-    const auditEffects = [
-      s.skills[0] >= 4 && !s.audited ? 'Overclock +45% at normal risk' : '',
-      shield ? '−' + shield + '% risk on new lines' : '',
-      fixed ? 'Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs') : '',
-      forecasts[1].stars > baseline.stars
-        ? best
-          ? 'Boost rating'
-          : '+' + (forecasts[1].stars - baseline.stars) + '★'
-        : '',
-    ].filter(Boolean)
     const effects = [
       [
-        '+' + short(lines) + (lines === 1 ? ' line (' : ' lines (') + savedPercent + '% of remaining work)',
-        reuseRisk === 0
-          ? 'No new bugs'
-          : expected
-            ? 'May add about ' + short(expected) + (expected === 1 ? ' bug' : ' bugs')
-            : 'May add bugs',
+        savedPercent === 100 ? 'Finish coding now' : 'Skip ' + savedPercent + '% of what’s left',
+        ...(!s.shortcut ? ['+50% speed this job'] : []),
         ...(cost ? ['−' + cost + '% fee'] : []),
+        reuseRisk === 0 ? 'Bug-free code' : expected
+          ? 'About ' + short(expected) + (expected === 1 ? ' new bug' : ' new bugs')
+          : 'May add bugs',
       ],
       [
-        ...(auditEffects.length ? auditEffects : ['Review the build']),
-        cut ? '−' + cut + '% fee' : 'Free',
+        cleanTip ? '+' + cleanTip + '% fee if bug-free' : '+' + (forecasts[1].stars - baseline.stars) + '★',
+        ...(fixed ? ['Fix ' + short(fixed) + (fixed === 1 ? ' bug' : ' bugs')] : []),
+        '−' + shield + '% bug risk',
+        ...(cut ? ['−' + cut + '% fee'] : []),
+        ...(s.skills[0] >= 4 && !s.audited ? ['Safer Overclock at +45%'] : []),
       ],
       cleanDeal
         ? ['+' + premium + '% fee only if bug-free']
         : [
             '+' + (premium + (s.synergies.rush && !s.pressure ? 7 : 0)) + '% fee',
-            '+' + rushRiskPercent(s) + '% bug risk on new lines',
+            '+' + rushRiskPercent(s) + '% bug risk',
           ],
     ]
+    const focus = ['Speed', 'Quality', 'Cash']
     show(
-      '<div class="row briefHead"><h2>Client request</h2>' +
-        '</div>' + briefProject() + '<p class="briefPrompt">' + title +
-        '</p><p class="briefNote">Projections assume all bugs are fixed' +
-        (best ? ' · Your record ' + best + '★' : '') +
+      briefProject() + '<p class="briefPrompt">' + title +
+        '</p><p class="briefNote">If you ship bug-free' +
+        (best ? ' · Best ' + best + '★' : '') +
         '</p><div class="briefChoices">' +
         choices.map((name, i) =>
-          briefChoice('pick' + i, name, effects[i],
+          briefChoice('pick' + i, '<span class="focusLabel">' + focus[i] + '</span>' + name, effects[i],
             briefOutcome(forecasts[i].stars, forecasts[i].net, best)),
         ).join('') +
-        '</div><div class="briefBaseline"><span>Without changes</span>' +
-        briefOutcome(baseline.stars, baseline.net) + '</div>' + closeBar('laterBrief'),
+        '</div>' + closeBar('laterBrief', '<div class="briefBaseline">No change' +
+          briefOutcome(baseline.stars, baseline.net) + '</div>'),
       true,
     )
     on('laterBrief', closeModal)
@@ -1474,13 +1387,14 @@ function orderSummary(results = []) {
       .map(({ choice, lines, fixed, feeChange, guarantee }) => {
         if (choice === 0)
           return pair(
-            'Extra lines',
+            'Shortcut',
             '+' + short(lines) + (feeChange ? ' · ' + feeChange + '% fee' : ''),
           )
         if (choice === 1)
           return pair(
             'Delegated audit',
             (fixed ? short(fixed) + (fixed === 1 ? ' bug fixed' : ' bugs fixed') : 'Code checked') +
+              (guarantee ? ' · +' + guarantee + '% if bug-free' : '') +
               (feeChange ? ' · −' + Math.abs(feeChange) + '%' : ''),
           )
         if (guarantee) return ''

@@ -20,10 +20,9 @@ const level = (j) => Math.min(5, Math.floor(j / 16))
 const growth = (n, early, late) =>
   early ** Math.min(n, 6) * late ** Math.max(0, n - 6)
 const scale = (n) => growth(n, 1.48, 1.22)
-// Taper into the established curve at level seven. Contract sizing is independent.
-const starterKeys = [0.25, 0.38, 0.69, 1.44, 2.94, 5.74, 10.14]
-const keyboard = (n) =>
-  starterKeys[n] ?? scale(n - 2) * (1 + Math.min(1.6, n * 0.19))
+// Keep each keyboard upgrade useful while solo contracts grow into team work.
+const starterKeys = [0.3, 0.53, 1.25, 3.8, 8, 14, 21, 30, 38, 44, 50, 57, 65]
+const keyboard = (n) => starterKeys[n] ?? scale(n - 2) * 2.6
 const assistant = (n) => (n ? Math.round(6 * growth(n - 1, 1.6, 1.26)) : 0)
 const agents = (n) => (n ? Math.round(5 * growth(n - 1, 1.86, 1.32)) : 0)
 const catalog = [
@@ -435,6 +434,7 @@ const initial = () => ({
 
   pressure: 0,
   audited: false,
+  shortcut: false,
   found: 0,
 
   phase: 'build',
@@ -481,8 +481,8 @@ const activeJob = (s) =>
 function revisionSize(s, id) {
   const target = benchmarkJob(s).target
   const reuse = lateProjectScale(s)
-  const minimum = target * (0.38 - 0.1 * reuse)
-  const maximum = target * (0.8 - 0.3 * reuse)
+  const minimum = target * (0.32 - 0.04 * reuse)
+  const maximum = target * (0.6 - 0.1 * reuse)
   return Math.ceil(Math.min(maximum, Math.max(minimum, jobs[id].target)))
 }
 function start(s, id, random = Math.random) {
@@ -590,16 +590,23 @@ const lateProjectScale = (s) => Math.max(0, Math.min(1, (s.job - 36) / 24))
 function sustainedRate(rate, threshold, exponent) {
   return rate > threshold ? threshold * (rate / threshold) ** exponent : rate
 }
-function lineRate(s, rate, share) {
-  const scale = lateProjectScale(s)
-  if (!scale || s.phase === 'end') return rate
-  // Current tooling works just as fast on an older project. A shorter
-  // replay should not reduce the throughput of every upgrade.
-  const limit = benchmarkJob(s).target * share / scale
-  return sustainedRate(rate, limit * (1 - 0.35 * scale), 0.45)
+// Scale against the current career contract, so revisiting a smaller job
+// keeps the full advantage of newer tools. Small upgrades still pay in full.
+function lineRate(s, rate, share, exponent = 0.34) {
+  if (s.phase === 'end') return rate
+  const limit = benchmarkJob(s).target * share
+  return sustainedRate(rate, limit, exponent)
 }
-const tapSize = (s) =>
-  lineRate(s, manualBase(s) * power(s) * editorBoost(s.up[5]), 0.014)
+const careerScale = s => Math.min(1, Math.max(0, (s.job - 5) / 55))
+const shortcut = s => s.shortcut ? 1.5 : 1
+// Apply the shortcut once, after diminishing returns, including during repairs.
+const buildBoost = s => s.phase === 'build' ? shortcut(s) : 1
+function tapSize(s) {
+  const scale = careerScale(s)
+  const share = s.job < 4 ? 0.05 : 0.03 - 0.0265 * scale
+  const raw = manualBase(s) * power(s) * editorBoost(s.up[5])
+  return buildBoost(s) * lineRate(s, raw, share, 0.21 + 0.13 * scale)
+}
 const fixSize = (s) => keyboard(s.up[0]) * power(s) * editorBoost(s.up[5])
 const assistantWork = (n) => (n ? Math.round(assistant(n + 5) * 4) : 0)
 // Shared editor tooling speeds up builds and automated fixes.
@@ -611,7 +618,7 @@ const engineerRate = (s) =>
     s,
     editorAutomation(s) * 3 * keyboard(s.up[0]) *
       1.15 ** Math.min(3, s.up[0] - 6) * power(s),
-    0.0026,
+    0.00032 + 0.001 * (1 - careerScale(s)),
   )
 const managing = (s) => s.skills[3] >= 1 && s.idle >= 5
 const coverage = (s) =>
@@ -700,21 +707,23 @@ const leadBoost = (s) =>
   (1 + (s.skills[3] >= 4 ? s.staff.filter(Boolean).length * 0.04 : 0)) *
   (s.synergies.pair && s.staff[1] ? 1.1 : 1)
 const teamRate = (s) =>
+  buildBoost(s) *
   leadBoost(s) *
   idleSpeed(s) *
   (managing(s) ? 2 : 1) *
   (s.staff[0] + specialists(s, 0)) *
   engineerRate(s)
 
-const burstSize = (s) =>
-  s.up[2]
-    ? Math.round(lineRate(s, (assistantWork(s.up[2]) + agentWork(s.up[3]) * 0.9) * power(s), 0.058))
-    : 0
+function burstSize(s) {
+  if (!s.up[2]) return 0
+  const raw = (assistantWork(s.up[2]) + agentWork(s.up[3]) * 0.9) * power(s)
+  return Math.round(buildBoost(s) * lineRate(s, raw, 0.046 - 0.039 * careerScale(s)))
+}
 const passive = (s) =>
   teamRate(s) +
-  idleSpeed(s) *
+  buildBoost(s) * idleSpeed(s) *
     agentBoost(s) * delegation(s) *
-    lineRate(s, agentWork(s.up[3]) * power(s), 0.012) *
+    lineRate(s, agentWork(s.up[3]) * power(s), 0.0016 + 0.004 * (1 - careerScale(s))) *
     (managing(s) ? 1 + coverage(s) : 1) *
     (s.boost > 0 ? 1.5 : has(s, 6) && s.idle >= 5 ? effect(s, 6) : 1)
 // Separate defect frequency from effort and payout impact per defect.
@@ -724,6 +733,7 @@ const density = (s) =>
   (0.21 + 0.27 * beginnerRisk(s)) * (6 / activeJob(s).target) ** 0.38
 const testRisk = (n) => 0.94 ** n
 const fixCost = (s) =>
+  (0.22 + 0.78 * Math.min(1, s.job / 40)) *
   (0.55 + 0.45 * Math.min(1, activeJob(s).target / 215)) *
   (Math.min(2.85, 1.05 + 0.43 * Math.log2(activeJob(s).target / 6)) *
     (1 + 0.48 * beginnerRisk(s))) /
@@ -900,7 +910,7 @@ function fix(s, work, units, automatic = false) {
     const reuse = s.repeatId == null ? 1 : 1 + scale
     budget = sustainedRate(budget, threshold * (1 - 0.22 * scale) * reuse, 0.28)
   }
-  budget *= units
+  budget *= units * (s.repeatId == null ? 1 : 1.4) * shortcut(s)
   while (s.bugs && budget > 0) {
     const cost = difficulty(s) / (s.bugs <= 3 && duckDriven(s) ? 2 : 1)
     const needed = cost * (1 - s.repair)
@@ -1039,11 +1049,11 @@ function tick(s, dt, random) {
   if (delegated(s) && available(s) && !questionFor(s)) {
     const choice = delegatedChoice(s)
     const { done, bugs, extra } = s
-    const { cleanDeal, premium } = options(s)
+    const { cleanDeal, premium, cleanTip } = options(s)
     decision(s, choice, random)
     s.orderResults.push({
       choice,
-      guarantee: choice === 2 && cleanDeal ? premium : 0,
+      guarantee: choice === 1 ? cleanTip : choice === 2 && cleanDeal ? premium : 0,
       lines: s.done - done,
       fixed: Math.max(0, bugs - s.bugs),
       feeChange:
@@ -1072,9 +1082,9 @@ const briefs = [
       'Test without Wi-Fi',
       'Sell on-site support',
     ],
-    speed: 27,
-    audit: 55,
-    premium: 28,
+    speed: 37,
+    audit: 60,
+    premium: 60,
   },
   {
     title: '“The chart looks terrible. Is there a way to start the year in April?”',
@@ -1083,10 +1093,10 @@ const briefs = [
       'Check the totals',
       'Offer an accuracy guarantee',
     ],
-    speed: 32,
+    speed: 42,
     cost: 5,
-    audit: 45,
-    premium: 30,
+    audit: 60,
+    premium: 62,
     cleanDeal: true,
   },
   {
@@ -1096,10 +1106,10 @@ const briefs = [
       'Test repeated clicks',
       'Sell priority support',
     ],
-    speed: 24,
-    audit: 25,
+    speed: 34,
+    audit: 60,
     shield: 35,
-    premium: 32,
+    premium: 64,
   },
   {
     title: '“The board loved the demo. When can we stop doing the clicks with a slideshow?”',
@@ -1108,10 +1118,10 @@ const briefs = [
       'Test every button',
       'Charge a rush fee',
     ],
-    speed: 28,
+    speed: 38,
     cost: 4,
     audit: 70,
-    premium: 36,
+    premium: 68,
   },
   {
     title: '“Could the AI write our replies? We’re up to 600 versions of “Sorry for the delay.””',
@@ -1120,10 +1130,10 @@ const briefs = [
       'Test the off switch',
       'Offer a reliability guarantee',
     ],
-    speed: 30,
-    audit: 30,
+    speed: 40,
+    audit: 60,
     shield: 25,
-    premium: 38,
+    premium: 70,
     cleanDeal: true,
   },
   {
@@ -1133,10 +1143,10 @@ const briefs = [
       'Run a launch rehearsal',
       'Invoice the overtime',
     ],
-    speed: 36,
+    speed: 46,
     cost: 8,
     audit: 60,
-    premium: 42,
+    premium: 74,
   },
   {
     title: '“Can we put Delete somewhere you can’t reach while sneezing?”',
@@ -1145,10 +1155,10 @@ const briefs = [
       'Confirm before deleting',
       'Offer a bug-free warranty',
     ],
-    speed: 22,
-    audit: 40,
+    speed: 32,
+    audit: 60,
     shield: 30,
-    premium: 40,
+    premium: 72,
     cleanDeal: true,
   },
   {
@@ -1158,9 +1168,9 @@ const briefs = [
       'Test on a slow phone',
       'Sell express delivery',
     ],
-    speed: 25,
+    speed: 35,
     audit: 65,
-    premium: 26,
+    premium: 58,
   },
 ]
 function planRequests(repeat, random) {
@@ -1206,8 +1216,14 @@ function options(s) {
   const target = activeJob(s).target
   const offeredLines = Math.ceil(target * brief.speed / 100)
   const lines = Math.min(target - s.done, offeredLines)
-  const preventionOnly = !s.bugs &&
-    (s.audited || invoice({ ...s, audited: true }).potential === invoice(s).potential)
+  // Include the cash value of crossing a review or personal-best threshold.
+  // Otherwise the star option can also beat the dedicated cash offer.
+  const clean = { ...s, bugs: 0 }
+  const base = shippingQuote(clean)
+  const audited = shippingQuote({ ...clean, audited: true })
+  const atCap = audited.stars === base.stars
+  const reviewPay = audited.bonus + audited.improvement - base.bonus - base.improvement
+  const cashFloor = Math.round(100 * reviewPay / activeJob(s).fee) + 40
   return {
     ...brief,
     ...(brief === briefs[4] && !revealedTool(s, 2) ? {
@@ -1216,12 +1232,14 @@ function options(s) {
     } : {}),
     lines,
     cost: brief.cost && Math.round(brief.cost * lines / offeredLines),
-    shield: preventionOnly ? 50 : brief.shield,
+    shield: atCap ? 50 : (brief.shield ?? 35),
+    audit: atCap ? 100 : brief.audit,
+    cleanTip: atCap ? 25 : 0,
     reuseRisk: brief.cost
       ? 0
       : Math.min(0.95, risk(s) * (s.skills[0] >= 2 ? 1 : 1.25)),
-    cut: preventionOnly || s.skills[1] >= 3 ? 0 : 8,
-    premium: brief.premium * (s.skills[2] >= 4 ? 2 : 1),
+    cut: atCap || s.skills[1] >= 3 ? 0 : 8,
+    premium: Math.max(cashFloor, brief.premium) * (s.skills[2] >= 4 ? 2 : 1),
   }
 }
 function decision(s, i, random = Math.random) {
@@ -1239,11 +1257,12 @@ function decision(s, i, random = Math.random) {
     s.followUpAt = s.seconds + 18
     return s.answer
   }
-  const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal } =
+  const { lines, reuseRisk, audit, cut, premium, cost, shield, cleanDeal, cleanTip } =
     options(s)
   s.event++
   if (!delegated(s)) s.followUpAt = s.seconds + 18
   if (i === 0) {
+    s.shortcut = true
     s.extra -= (cost || 0) / 100
     write(s, lines, null, random, reuseRisk)
   }
@@ -1251,6 +1270,7 @@ function decision(s, i, random = Math.random) {
     s.bugs = Math.floor(s.bugs * (1 - audit / 100))
     s.audited = true
     if (shield) s.prevention = (s.prevention ?? 1) * (1 - shield / 100)
+    if (cleanTip) s.cleanBonus = (s.cleanBonus || 0) + cleanTip / 100
     s.extra -= cut / 100
   }
   if (i === 2) {
@@ -1346,6 +1366,7 @@ function ship(s, policy = 0, random = Math.random) {
 
     pressure: 0,
     audited: false,
+    shortcut: false,
     found: 0,
     bugs: 0,
 
@@ -1453,6 +1474,7 @@ function abandon(s) {
     done: 0,
     pressure: 0,
     audited: false,
+    shortcut: false,
     found: 0,
     bugs: 0,
     repair: 0,
