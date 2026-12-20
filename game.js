@@ -1,93 +1,17 @@
 // The model plate follows the installed release, independently of the save format.
 const gameVersion = new URL(document.currentScript.src).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
-// A separate page load keeps preview state out of the live career, even on pagehide.
-const endgamePreview = new URL(location.href).searchParams.get('preview') === 'endgame'
-function switchPreview(enabled) {
-  const url = new URL(location.href)
-  if (enabled) url.searchParams.set('preview', 'endgame')
-  else url.searchParams.delete('preview')
-  location.replace(url.href)
-}
-
-function setupModelPlate() {
-  const plate = document.querySelector('.trim .model')
-  if (endgamePreview) {
-    const exit = document.createElement('button')
-    exit.className = 'model exitPreview'
-    exit.textContent = 'Exit preview'
-    exit.onclick = () => switchPreview(false)
-    plate.replaceWith(exit)
-    return
-  }
-  plate.textContent = 'LW–' + (gameVersion || 'DEV')
-  let taps = 0, last = 0
-  plate.addEventListener('click', () => {
-    const now = performance.now()
-    if (now - last > 1000) taps = 0
-    last = now
-    if (++taps === 7) switchPreview(true)
-  })
-}
-
-// Build real invoices and project records so the rest of the game remains playable.
-function previewCareer() {
-  const demo = initial()
-  const random = () => .5
-  demo.up = unlock.map(levels => levels.length)
-  demo.perks = research.map(item => item.cost.length)
-  demo.skills.fill(4)
-  demo.crew = Array.from({length: demo.up[4]}, (_, i) => recruit(i, i % 2))
-  demo.staff[0] = demo.crew.length
-  for (const [id, job] of jobs.entries()) {
-    if (id) start(demo, id, random)
-    demo.seconds = 18 + id % 17
-    demo.playSeconds += demo.seconds + 8
-    write(demo, job.target, id >= 32 ? ['team','auto','ai',null][id % 4] : null, random, 0)
-    if (id === jobs.length - 1) demo.orderResults = [
-      {choice: 1, fixed: 0, feeChange: 0}, {choice: 1, fixed: 0, feeChange: 0},
-    ]
-    demo.license = id >= jobs.length - 4 && id < jobs.length - 1
-    ship(demo, id % 3, random)
-  }
-  demo.headline = null
-  maintain(demo, jobs.length * 10 * botInterval(demo))
-  demo.badges = badgeList(demo).filter(([earned]) => earned).map(([,name]) => name)
-  demo.invitations = endings(demo)
-  return demo
-}
-
-setupModelPlate()
+document.querySelector('.trim .model').textContent = 'LW-' + (gameVersion?.split('.').pop() || 'DEV')
 $('brandName').innerHTML = brandWordmark()
-const paths = [
-  'M4 4h16v13H4z M8 21h8 M12 17v4 M9 9v1 M15 9v1 M10 13h4',
-  'M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16',
-  'M7 9h10v7l-3 4h-4l-3-4z M9 9V6h6v3 M9 6L6 3 M15 6l3-3 M3 9l4 2 M21 9l-4 2 M3 14h4 M21 14h-4 M3 20l4-4 M21 20l-4-4 M12 13v6',
-  'M2 5h20v14H2z M6 12h.2 M18 12h.2 M10 9h4v6h-4z',
-  'M2 6h20v13H2z M5 10h2m2 0h2m2 0h2m2 0h2 M5 13h2m2 0h2m2 0h2m2 0h2 M8 16h8',
-  'M4 4h16v16H4z M7 12l4 4 7-8',
-  'M12 1v6M9 2h6 M3 8h18v12H3z M7 12v3 M17 12v3 M10 17h4',
-  'M4 8h16v12H4z M8 12v2 M16 12v2 M9 17h6 M9 5h12v11 M12 2h11v10',
-  'M3 11l5-6v4h8l4 4v5 M21 13l-5 6v-4H8l-4-4V6',
-]
-function icon(i) {
-  return (
-    '<svg viewBox="0 0 24 24" fill="none" stroke="' +
-    [
-      '#c8a4ff',
-      '#95dafa',
-      '#ff885f',
-      '#82efbd',
-      '#ffbb77',
-      '#82efbd',
-      '#95dafa',
-      '#cca9ff',
-      '#ff936c',
-    ][i] +
-    '" stroke-width="2"><path d="' +
-    paths[i] +
-    '"/></svg>'
-  )
+function promotionIcon(i) {
+  const paths = [
+    'M2 6h20v13H2z M5 10h2m2 0h2m2 0h2m2 0h2 M5 13h2m2 0h2m2 0h2m2 0h2 M8 16h8',
+    'M4 4h16v16H4z M7 12l4 4 7-8',
+    'M2 5h20v14H2z M6 12h.2 M18 12h.2 M10 9h4v6h-4z',
+  ]
+  const color = ['#ffbb77','#82efbd','#82efbd'][i]
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="' + color +
+    '" stroke-width="2" aria-hidden="true"><path d="' + paths[i] + '"/></svg>'
 }
 setupDock()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
@@ -202,8 +126,7 @@ let awaySince = 0,
   storageOK = true
 try {
   const data = JSON.parse(localStorage.getItem(key))
-  if (endgamePreview) sound = data?.sound ?? true
-  else if (data) {
+  if (data) {
     s = { ...initial(), ...data.s }
     delete s.rules
     delete s.rushFloor
@@ -259,12 +182,7 @@ try {
 } catch {
   storageOK = false
 }
-if (endgamePreview) s = previewCareer()
 function save() {
-  if (endgamePreview) {
-    dirty = false
-    return
-  }
   try {
     localStorage.setItem(key, JSON.stringify({ s, sound, awaySince }))
     dirty = false
@@ -635,7 +553,7 @@ const buttons = track.map((title, i) => {
   const b = document.createElement('button')
   b.className = 'buy'
   b.innerHTML =
-    icon([4, 5, 6, 7, 0, 1, 2, 3][i]) +
+    toolIcons[i] +
     '<div>' +
     title +
     '<small></small></div><div class="cost"></div>'
@@ -870,7 +788,7 @@ function modePanel() {
   const effectText = [
     'Normal speed and bug risk',
     effect(s, 3) + '% more lines · 65% higher bug risk',
-    '15% fewer lines · ' + effect(s, 4) + '% lower bug risk',
+    effect(s, 4) + '% lower bug risk · Normal speed',
   ][s.mode]
   return studioSection('modePanel', 'Build mode', modes[s.mode],
     studioSwitch(choices, 'mode', s.mode, 'Build mode') + '<p>' + effectText + '</p>')
@@ -883,19 +801,6 @@ function botPanel() {
     pair('Level ' + s.perks[8], '+' + s.maintenanceStars + '★ earned') +
     '<p>Replays an old project every ' + botInterval(s) + 's. Earns stars only.</p>' +
     (last ? pair('Last replay · ' + jobs[last.id].name, last.gain ? '+' + last.gain + '★' : 'Practice') : ''))
-}
-
-function outputPanel() {
-  const idle = { ...s, phase: 'build', idle: 6, boost: 0, coaching: 0 }
-  const prompt = s.skills[3] >= 3 ? idleBurst(s) : 0
-  const rate = passive(idle) + prompt / 6
-  return studioSection('outputPanel', 'Without typing', short(rate < 10 ? rate : Math.round(rate)) + ' lines/s',
-    pair('Your share of all lines', '<span id="studioHuman">' + pc(human(s) / 100) + '</span>') +
-    (delegated(s) ? pair('Team replies this job', '<span id="handled">' + s.orderResults.length + '</span>') : '') +
-    (prompt ? pair('AI adds every 6s', short(prompt) + ' lines') : '') +
-    (coverage(s) && s.up[3] ? pair('AI agent speed', '+' + pc(coverage(s))) : '') +
-    (s.skills[3] >= 2 ? pair('Wages reduced by', '30%') : '') +
-    '<p>Average speed after 5s without typing. Work continues in other tabs and for up to 2 hours away. You still choose when to ship.</p>')
 }
 
 function bonusPanel() {
@@ -920,7 +825,7 @@ function studio() {
   const jump = team ? btn('jumpTeam', 'Team · ' + s.up[4] + ' ↓') : ''
   panel.innerHTML = '<div class="row studioTitle"><h2>Studio</h2>' + jump + '</div><div class="studioGrid">' +
     '<div class="studioControls">' + ordersPanel() + modePanel() + botPanel() +
-    outputPanel() + bonusPanel() + '</div>' + team + '</div>'
+    bonusPanel() + '</div>' + team + '</div>'
   modes.forEach(
     (name, i) =>
       $('mode' + i) &&
@@ -1337,8 +1242,6 @@ function dashboard() {
     updateSales()
     updateTeamStatus()
   }
-  if ($('handled')) $('handled').textContent = s.orderResults.length
-  if ($('studioHuman')) $('studioHuman').textContent = pc(human(s) / 100)
   issue()
   indicators()
 }
@@ -1756,7 +1659,7 @@ function promotion(rank) {
             '<button class="buy policy" id="policy' +
             i +
             '">' +
-            icon([4, 5, 3][i]) +
+            promotionIcon(i) +
             '<span>' +
             name +
             '</span><b class="mint">' +
@@ -1784,9 +1687,7 @@ function memo(oldHuman) {
     for (const n of [75, 50, 25, 5]) if (oldHuman <= n) s['memo' + n] = true
     save()
     show(
-      '<div class="label">Management memo · ' +
-        fmt(oldHuman) +
-        '% human</div><h2>' +
+      '<div class="label">Management memo</div><h2>' +
         {
           75: 'Great productivity!',
           50: s.up[2] || s.up[3] ? 'AI supervisor' : 'New responsibilities',
@@ -2091,12 +1992,15 @@ function careerPicture(card, title, stats, route) {
     icon.innerHTML = endingIcons[route]
     const path = icon.content.querySelector('path')
     ctx.save()
-    ctx.translate(592,44)
+    const endingTitle = stories[route].title
+    ctx.font = 'bold 39px monospace'
+    const titleWidth = Math.min(81 * 6, ctx.measureText(endingTitle).width)
+    ctx.translate(Math.round(192 * 6 - titleWidth) - 72,44)
     ctx.scale(6,6)
     ctx.fillStyle = path.getAttribute('fill')
     ctx.fill(new Path2D(path.getAttribute('d')))
     ctx.restore()
-    text(stories[route].title,111,14,39,white,'left',81)
+    text(endingTitle,192,14,39,white,'right',81)
   } else {
     ;['#352951','#513463','#8a4877','#d26578','#fe976d'].forEach((c,i) => rect(3,3+i*8,194,8,c))
     for (let i=0;i<31;i++) rect(5+i*43%190,5+i*7%22,1,1,'#ffecbe')
@@ -2234,11 +2138,12 @@ function highlightReel() {
 function ending(celebrate = false) {
   const story = stories[s.ending]
   const card = scorecard(s)
+  const contribution = lines => fmt(lines) + ' · ' + pc(lines / (s.total || 1))
   show(
     '<section class="finale"><div class="row"><b class="mint">' + endingIcons[s.ending] + endingBadges[s.ending] +
     '</b><small>You got ' + card.endingsSeen + '/' + endingIds.length + ' endings</small></div>' +
     '<canvas id="curtain" aria-hidden="true" width="240" height="64"></canvas>' +
-    '<h2>' + story.title + '</h2><p>' + story.story + '</p>' +
+    '<h2>' + story.title + '</h2><p class="storyText">' + story.story + '</p>' +
     '<b class="mint">Thank you for playing!</b>' +
     '<p>Continue to try other offers in your Inbox. Replay these credits under Endings. You keep your progress.</p>' +
     btn('backEnding', 'Continue career', 'primary') +
@@ -2247,10 +2152,10 @@ function ending(celebrate = false) {
     pair('Company value', money(card.score), 'mint') +
     pair('Career completion', card.completion + '%', 'mint') +
     '<details><summary>Who wrote the code?</summary>' +
-    pair('You', fmt(s.total - s.auto - s.ai - s.team)) +
-    pair('Team', fmt(s.team)) +
-    pair('AI prompts', fmt(s.ai)) +
-    pair('Agents', fmt(s.auto)) +
+    pair('You', contribution(s.total - s.auto - s.ai - s.team)) +
+    pair('Team', contribution(s.team)) +
+    pair('AI prompts', contribution(s.ai)) +
+    pair('Agents', contribution(s.auto)) +
     (s.products.length || s.passiveCash ? pair('Portfolio income', money(s.passiveCash)) : '') +
     pair('Bug deductions', '$' + fmt(s.lost)) +
     pair('Final balance', money(s.cash)) +
@@ -2300,11 +2205,11 @@ function statsScreen() {
       '<div><small>' + label + '</small><b>' + value + '</b></div>').join('') +
     '</div></section><details id="pastJobs"><summary>Past jobs (' + fmt(rows.length) + ')</summary>' +
     (rows.join('') || '<p>Your first invoice will appear here.</p>') + '</details>' +
-    btn('resetStats', endgamePreview ? 'Exit preview' : 'Reset progress', 'secondary') +
+    btn('resetStats', 'Reset progress', 'secondary') +
     closeBar('ok', btn('historyCard', 'Career card', 'secondary')), true,
   )
   on('historyCard', () => showCareerCard(statsScreen))
-  on('resetStats', endgamePreview ? () => switchPreview(false) : askReset)
+  on('resetStats', askReset)
   closeToGame()
 }
 on('help', showHelp)
@@ -2315,7 +2220,7 @@ function showHelp() {
     '<p><b class="mint">Ship</b> to check your pay. Confirm to get paid.</p>' +
     '<p><b class="mint">Buy upgrades</b> to work faster. Check your Inbox for client requests.</p>' +
     (s.job ? '<p><b class="mint">Replay a job</b> for cash. Beat your record for more stars.</p>' : '') +
-    '<small>' + (endgamePreview ? 'Preview mode. Changes won’t be saved.' : storageOK ? 'Progress saves automatically in this browser.' :
+    '<small>' + (storageOK ? 'Progress saves automatically in this browser.' :
       'This browser can’t save your progress.') + '</small>' + closeBar(), true,
   )
   closeToGame()
@@ -2411,6 +2316,5 @@ render()
 if (!s.taps && !s.total && !s.job && !s.history.length && s.phase === 'build') showTitle()
 if (s.promoted != null) promotion(s.promoted)
 if (s.phase === 'end') ending()
-if (endgamePreview) $('next').click()
 
 new ResizeObserver(room).observe(document.querySelector('.station'))

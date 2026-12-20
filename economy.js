@@ -185,8 +185,8 @@ const research = [
     requires: 3,
     stars: [80, 120, 175],
     cost: [3900, 22000, 120000],
-    value: [35, 50, 65],
-    describe: (x) => 'Studio mode · −15% output, −' + x + '% bug risk',
+    value: [35, 55, 75],
+    describe: (x) => 'Studio mode · −' + x + '% bug risk',
   },
   {
     name: 'Enterprise architecture',
@@ -577,7 +577,7 @@ const power = (s) =>
   (1 + s.policy[0] * (s.history.at(-1)?.repeat ? 0.12 : 0.04)) *
   (1 + 0.02 * s.staff[0]) *
   (1 + (effect(s, 5) * s.up[4]) / 100) *
-  [1, 1 + effect(s, 3) / 100, 0.85][s.mode]
+  (s.mode === 1 ? 1 + effect(s, 3) / 100 : 1)
 const editorBoost = (n) =>
   (1000 + 125 * n + 800 * Math.max(0, Math.min(4, n - 3))) / 1000
 // Generated tests count toward the client's line quota too. Only the first

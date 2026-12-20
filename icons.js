@@ -73,3 +73,70 @@ function setupDock() {
       '"/></svg>'
   })
 }
+
+// Twelve-pixel shop sprites. Each layer is a single color.
+function upgradeIcon(...layers) {
+  const colors = {
+    light: '#fff2cb', shade: '#84799d', dark: '#282236', mint: '#86faca',
+    blue: '#7bd5ff', pink: '#ff91ad', gold: '#ffda66', orange: '#ff915e',
+    purple: '#c0a3ff', teal: '#399c9b',
+  }
+  return '<svg class="upgradeIcon" viewBox="0 0 12 12" aria-hidden="true" shape-rendering="crispEdges">' +
+    layers.map(([color,shape]) => '<path fill="' + colors[color] + '" d="' + shape + '"/>').join('') + '</svg>'
+}
+const toolIcons = [
+  // Keyboard
+  upgradeIcon(['shade','M0 3h12v8H0z'],['light','M0 2h12v8H0z'],
+    ['dark','M1 3h10v6H1z'],['light','M1 3h2v1H1zM4 3h1v1H4zM6 3h1v1H6zM8 3h1v1H8zM10 3h1v1h-1zM1 5h1v1H1zM3 5h1v1H3zM5 5h1v1H5zM7 5h1v1H7zM1 7h1v1H1zM10 7h1v1h-1z'],
+    ['orange','M9 5h2v1H9zM3 7h6v1H3z']),
+  // Test suite
+  upgradeIcon(['blue','M2 1h8v11H2z'],['light','M3 2h6v9H3z'],['shade','M4 0h4v3H4z'],
+    ['teal','M3 6h1v1h1v1h1V7h1V6h1V5h1v2H8v1H7v1H6v1H5V9H4V8H3z']),
+  // AI assistant
+  upgradeIcon(['purple','M0 2h9v7H4v1H3v1H2V9H0z'],['dark','M2 4h1v2H2zM5 4h1v2H5zM3 7h2v1H3z'],
+    ['gold','M9 0h1v2h2v1h-2v2H9V3H7V2h2z']),
+  // Coding agents
+  upgradeIcon(['pink','M5 0h2v3H5z'],['blue','M1 3h10v7H1zM0 5h12v3H0zM3 10h6v2H3z'],
+    ['dark','M2 4h8v4H2zM4 9h4v1H4z'],['mint','M3 5h2v2H3zM7 5h2v2H7z']),
+  // Hire developer
+  upgradeIcon(['purple','M0 9h1V8h2V7h3v1h1v1h1v3H0z'],['light','M2 2h5v4H6v1H3V6H2z'],
+    ['orange','M2 1h5v1h1v2H6V3H3v2H1V2h1z'],['mint','M9 5h1v2h2v1h-2v2H9V8H7V7h2z']),
+  // Code editor
+  upgradeIcon(['teal','M0 1h12v10H0z'],['dark','M1 3h10v7H1z'],['mint','M0 1h12v2H0zM2 4h1v1h1v1h1v1H4v1H3v1H2V8h1V7h1V6H3V5H2zM6 8h4v1H6z'],
+    ['orange','M1 1h2v1H1z']),
+  // Profiler
+  upgradeIcon(['gold','M2 0h5v1h1v1h1v5H8v1H7v1H2V8H1V7H0V2h1V1h1z'],
+    ['dark','M2 1h5v1h1v5H7v1H2V7H1V2h1z'],['pink','M3 3h3v4H3zM2 4h5v1H2zM2 2h1v1H2zM6 2h1v1H6z'],
+    ['orange','M7 7h2v1h1v1h1v1h1v2h-2v-1H9v-1H8V9H7z']),
+  // Build servers
+  upgradeIcon(['blue','M1 0h10v3H1zM1 4h10v3H1zM1 8h10v3H1z'],
+    ['dark','M2 1h5v1H2zM2 5h5v1H2zM2 9h5v1H2z'],['mint','M8 1h2v1H8zM8 5h2v1H8z'],['orange','M8 9h2v1H8z']),
+]
+const perkIcons = [
+  // Rubber duck
+  upgradeIcon(['gold','M3 1h4v1h1v4H7v1h4V6h1v3h-1v1h-1v1H4v-1H3V6H2V2h1z'],
+    ['dark','M3 3h1v1H3z'],['orange','M0 4h4v2H0zM6 8h4v1H6z']),
+  // Stack Overflow
+  upgradeIcon(['shade','M1 7h2v3h7V7h2v5H1z'],['orange','M4 8h5v1H4zM4 6h5v1H4zM5 3h2v1h3v1H7V4H5zM7 0h1v1h1v1h1v1H9V2H8V1H7z']),
+  // Verbose mode
+  upgradeIcon(['teal','M3 4h9v6h-2v2l-2-2H3z'],['light','M0 1h10v7H4v1H3v1H2V8H0z'],
+    ['dark','M1 2h8v1H1zM1 4h8v1H1zM1 6h5v1H1z']),
+  // Vibe coding
+  upgradeIcon(['purple','M1 3h1V2h1V1h6v1h1v1h1v6h-1V4H9V3H3v1H2v5H1z'],
+    ['pink','M0 6h4v5H1v-1H0zM8 6h4v4h-1v1H8z'],['light','M2 6h1v4H2zM9 6h1v4H9z']),
+  // AI reviewer
+  upgradeIcon(['blue','M4 0h1v2h4v6H0V2h4z'],['dark','M1 3h7v4H1z'],['light','M2 4h1v2H2zM6 4h1v2H6z'],
+    ['mint','M4 9h2v1h1V9h1V8h1V7h1V6h2v2h-1v1h-1v1H9v1H8v1H6v-1H5v-1H4z']),
+  // Enterprise architecture
+  upgradeIcon(['blue','M4 0h6v12H4z'],['light','M1 5h6v7H1zM8 7h4v5H8z'],
+    ['dark','M5 1h1v2H5zM8 1h1v2H8zM8 4h1v2H8zM2 6h1v2H2zM5 6h1v2H5zM3 9h2v3H3zM9 8h2v2H9z']),
+  // Replace yourself
+  upgradeIcon(['purple','M2 0h7v6H2zM2 6h8v2H2z'],['shade','M1 4h1v3H1zM10 4h1v3h-1zM5 8h2v2h3v1H2v-1h3z'],
+    ['light','M2 11h2v1H2zM8 11h2v1H8z'],['pink','M3 1h5v1H3zM2 6h8v1H2z']),
+  // Macro pad
+  upgradeIcon(['shade','M1 1h10v11H1z'],['dark','M1 0h10v11H1z'],['mint','M2 1h3v4H2z'],['pink','M7 1h3v4H7z'],
+    ['blue','M2 6h3v4H2z'],['gold','M7 6h3v4H7z']),
+  // Maintenance bot
+  upgradeIcon(['orange','M0 2h8v6H0zM2 0h2v2H2zM1 8h5v2H1z'],['dark','M1 3h6v4H1z'],
+    ['light','M2 4h1v2H2zM5 4h1v2H5zM9 3h1v2h2v2h-1v1H9v1H8v1H7v1H6v1H4v-2h1V9h1V8h1V7h1V4h1z']),
+]

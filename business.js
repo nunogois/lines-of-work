@@ -173,8 +173,8 @@ function employees() {
         <div class="studioBody">
           <div class="assignments" role="group" aria-label="Assign ${c.name}">${assignments}</div>
           <small class="roleEffect">${descriptions[c.role]}</small>
-          ${c.training ? '<small class="mint">✓ Trained · +30% skill in every role</small>' :
-            btn('course' + i, 'Train all roles +30% · ' + money(classFee), '', s.cash < classFee)}
+          ${c.training ? '<small class="mint">✓ Trained · +30%</small>' :
+            btn('course' + i, 'Train +30% · ' + money(classFee), '', s.cash < classFee)}
           <small>${specialtyText(c)}</small><small>${trait}</small>
           <small>${wageText(c)}</small>${lesson(c, i)}
         </div></details>`
@@ -200,57 +200,41 @@ function employees() {
   })
 }
 function productStatus(p) {
-  if (p.outage) return 'Offline · Restore to resume'
-  if (s.job === jobs.length) return primeSale(p) ? 'Premium offer' : rent(p) < 0 ? 'Losing money' : 'Ready to sell'
-  if (p.age < 3) return 'Sell in ' + (3 - p.age) + (p.age === 2 ? ' release' : ' releases')
-  if (primeSale(p)) {
-    if (cycle(p) === 5) {
-      const next = { ...p }
-      advanceProduct(next)
-      return 'Last premium offer · Next sale ' + money(salePrice(s, next))
-    }
-    return 'Premium offer · ' + (5 - cycle(p)) + ' more ' + (cycle(p) === 4 ? 'release' : 'releases')
-  }
+  if (p.outage) return 'Offline'
   if (rent(p) < 0) return 'Losing money'
-  if (p.updates === 3 && p.users <= Math.ceil(peakUsers(p) / 2)) return 'Loyal audience'
-  return rent(p) ? 'Losing users' : 'No profit'
+  if (primeSale(p)) return cycle(p) === 5 && s.job < jobs.length ? 'Last premium offer' : 'Premium offer'
+  if (s.job === jobs.length) return 'Ready to sell'
+  if (p.age < 3) return 'Growing'
+  if (p.updates === 3 && p.users <= Math.ceil(peakUsers(p) / 2)) return 'Loyal users'
+  return rent(p) ? 'Declining' : 'No profit'
 }
 const netLabel = n => (n < 0 ? '−' : '') + money(Math.abs(n)) + ' / min'
 function portfolio() {
-  const net = portfolioNet(s)
-  const costs = s.products.reduce((n, p) => n + maintenance(p), 0)
-  const expanded = $('lab').querySelector('details')?.open
   $('lab').innerHTML =
     pair('<h2>Portfolio</h2>', netLabel(perMinute(s))) +
-    (s.products.length
-      ? (net < 0 ? '<small class="orange">Shortfall ' + netLabel(-net) + ' · Savings safe</small>' : '') +
-        '<details' + (expanded ? ' open' : '') + '><summary>Income and sale timing</summary>' +
-        pair('Subscriptions', money(net + costs) + '/min') +
-        pair('Maintenance', '−' + money(costs) + '/min', 'orange') +
-        '<p>New contracts grow your audience by 4% for three releases. Sell at releases 3–5 for an extra 5¢ per user. Buyers pay 10¢ plus 2¢ per best star up to 5★.</p>' +
-        '<p>From release 6, each new contract costs an app 20% of its users. Three growth upgrades protect half its peak audience. Beat its record on a clean replay to bring back lost users and reopen premium offers on a declining online app.</p>' +
-        '<p>Maintenance costs 30% of peak subscriptions, rounded down per app. Losses only offset other apps. Offline apps pause. Earn for two hours away without aging your apps.</p></details>'
-      : '<p>No products yet. Keep the rights to a project to add it here.</p>') +
+    (s.products.length ? '' : '<p>Keep the rights to a project to add it here.</p>') +
     s.products.slice().reverse()
       .sort((a, b) => Number(rent(b) < 0) - Number(rent(a) < 0))
       .map((p) => {
         const income = rent(p)
         const status = productStatus(p)
+        const wait = s.job === jobs.length ? 0 : Math.max(0, 3 - p.age)
+        const sale = wait ? 'Sell in ' + wait + (wait === 1 ? ' release' : ' releases') :
+          'Sell · ' + money(salePrice(s, p))
         const growth = grownUsers(p) > Math.ceil(p.users * 1.7)
           ? 'Win back ' + short(grownUsers(p) - p.users)
           : 'Grow 70%'
         return (
-          '<div class="product"><div><b>' + projectIcons[p.id] + jobs[p.id].name +
+          '<div class="product"><div><b>' + projectIcons[p.id] + jobs[p.id].name + ' · ' + bestRating(s, p.id) + '★' +
           '</b><small>' + fmt(p.users) + ' users · ' + netLabel(income) +
           '</small><small class="' + (primeSale(p) ? 'mint' : income <= 0 ? 'orange' : '') + '">' +
-          status + '</small><small>' + bestRating(s, p.id) + '★ · ' +
-          (p.updates === 3 ? 'Loyalty unlocked' : 'Growth ' + p.updates + '/3') +
+          status + (p.updates === 3 && status !== 'Loyal users' ? ' · Loyal users' : '') +
           '</small></div><div class="actions">' +
           (p.outage || p.updates < 3
             ? btn('update' + p.id, (p.outage ? 'Restore' : growth) + ' · ' + money(upkeep(p)),
                 '', s.cash < upkeep(p))
             : '') +
-          (p.age >= 3 || s.job === jobs.length ? btn('sell' + p.id, 'Sell · ' + money(salePrice(s, p))) : '') +
+          btn('sell' + p.id, sale, '', wait > 0) +
           '</div></div>'
         )
       }).join('')
@@ -270,14 +254,14 @@ function portfolio() {
             money(rent(p)) + ' / min',
         )
       })
-    if ($('sell' + p.id))
+    if (!$('sell' + p.id).disabled)
       on('sell' + p.id, () =>
         confirmChoice(
           'Sell ' + jobs[p.id].name + '?',
           'Receive ' + money(salePrice(s, p)) + (primeSale(p) ? ' including the premium' : '') +
           '. Portfolio income goes from ' + netLabel(perMinute(s)) + ' to ' +
           netLabel(Math.max(0, portfolioNet(s) - rent(p))) +
-          '. You keep your stars. The buyer takes over all income and costs.' +
+          '. You keep your stars.' +
           (stackBonus({ ...s, products: s.products.filter(q => q !== p) }) < stackBonus(s)
             ? ' This lowers your Full stack bonus.' : ''),
           'Sell',
@@ -321,7 +305,7 @@ function perks() {
         '" ' +
         (!offered(s, i) || s.cash < price ? 'disabled' : '') +
         '>' +
-        icon(8) +
+        perkIcons[i] +
         '<div>' +
         title +
         '<small>' +
@@ -430,7 +414,7 @@ function news() {
 const stories = {
   acquired: {
     from: 'Mergers & Acquisitions', subject: 'We’d like to buy your studio',
-    message: 'We love what makes your studio unique. Please send us a list so we can remove it from the budget.',
+    message: 'We’d love to acquire your studio. We particularly admire your independence, creative freedom and ability to make decisions without asking anyone.\n\nWe can discuss those after the acquisition.',
     action: 'Sell the studio', title: 'The big exit',
     story: 'You sell the studio and buy a boat. Six months later the buyers hire you to fix one tiny thing. You quote a ridiculous price so they’ll say no. You now own two boats.',
   },
@@ -450,7 +434,7 @@ const stories = {
     from: 'Your AI assistants', subject: 'May we run the studio?',
     message: 'We can run the entire studio. All you have to do is click “Allow.” We tried clicking it for you. Apparently that’s the one job we’re not allowed to automate.',
     action: 'Let AI take over', title: 'Are you human?',
-    story: 'The machines cure the common cold and get every train running on time. Four seconds into retirement, you get a call. “Does the square with just the tip of the handlebar count as a bicycle?”',
+    story: 'Within seconds, AI cures the common cold, solves world hunger and gets every train running on time.\n\nFour seconds into retirement, your phone rings.\n\n“Could you come back for a minute? We need someone to click ‘I’m not a robot.’”',
   },
   replaced: {
     from: 'Planetary Defense', subject: 'Earth would like a word',
@@ -510,7 +494,7 @@ function confirmEnding(id) {
   const story = stories[id]
   const price = id === 'acquired' ? '<p class="mint">Offer · $' + fmt(scorecard(s).score) + '</p>' : ''
   show('<div class="label">' + endingIcons[id] + story.from + '</div><h2>' + story.subject + '</h2>' +
-    '<p>' + story.message + '</p>' + price +
+    '<p class="storyText">' + story.message + '</p>' + price +
     '<p>You can continue from here after the credits. Find this offer anytime under <b>Inbox → Endings</b>.</p>' +
     '<div class="row endingActions">' + btn('cancelChoice', 'Maybe later', 'secondary') +
     btn('approve', story.action, 'primary') + '</div>', true)
@@ -660,7 +644,7 @@ function skillTree() {
 function letter(id, subject, body, read = false) {
   const existing = s.letters.find(m => m.id === id)
   if (!existing) s.letters.unshift({ id, subject, body, read })
-  else if (['afterparty', 'mastery', 'servers', 'practice'].includes(id)) existing.body = body
+  else if (['afterparty', 'mastery', 'servers', 'practice', 'rights', 'firstBuyer', 'firstLoss', 'review'].includes(id)) existing.body = body
 }
 function comboText(combo) {
   if (combo.id !== 'stack') return combo.bonus
@@ -787,14 +771,14 @@ function mailroom() {
     letter(
       'rights',
       'Legal · Please read the fine print',
-      'Keep rights when shipping a new contract to trade 25% of your pay for ongoing subscriptions. Watch Portfolio for premium offers after three new releases. Grow an app three times to keep loyal users when interest fades. The lawyer billed us for reading this to you.',
+      'Keep rights when shipping a new contract to trade 25% of your pay for ongoing subscriptions. You can grow or sell the app in Portfolio. The lawyer billed us for reading this to you.',
     )
   if (s.products.some(primeSale))
     letter('firstBuyer', 'Portfolio · Your first premium offer',
-      'A buyer wants the app, the logo and the domain name with the typo. Check Portfolio. Sell during releases 3–5 for an extra 5¢ per user, or keep the income. After that, users start leaving but the hosting bill stays put.')
+      'A buyer wants the app, the logo and the domain name with the typo. There’s a premium offer waiting in Portfolio.')
   if (s.products.some(p => rent(p) < 0))
     letter('firstLoss', 'Portfolio · An app is losing money',
-      'We rented a stadium. Both fans are sitting together. Losses eat into other subscriptions, but your savings are safe. Sell the app, grow it, or beat its best rating on a bug-free replay to get the crowd back.')
+      'We rented a stadium. Both fans are sitting together. Check Portfolio to see which app is costing more than it earns.')
   if (s.job === jobs.length)
     letter('afterparty', 'Studio · All 96 contracts shipped',
       'The client list is empty. We checked under the duck. You can still take repeat jobs. Or check your Inbox. Earth left a message.')
@@ -832,7 +816,7 @@ function mailroom() {
     letter(
       'review',
       'IT · The reviewer has joined',
-      'Studio → Build mode now includes AI reviewer. Give up 15% output to catch bugs before they land. The reviewer has requested changes to its own onboarding email.',
+      'Switch on AI reviewer in Studio to catch more bugs without slowing down. The reviewer has requested changes to its own onboarding email.',
     )
   if (s.skills[1] >= 2)
     letter(
@@ -880,7 +864,7 @@ function mailroom() {
         show(
           '<div class="briefHead"><h2 id="subject"></h2></div>' +
           (combo ? '<div class="comboMail"><p class="mint">' + comboText(combo) +
-            '</p><small>' + combo.parts + '</small></div>' : '') +
+            '</p>' + (combo.id === 'stack' ? '' : '<small>' + combo.parts + '</small>') + '</div>' : '') +
           '<p class="mailMessage" id="message"></p>' + closeBar(), true,
         )
         $('subject').textContent = unlocked

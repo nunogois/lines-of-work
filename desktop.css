@@ -2501,12 +2501,12 @@ dialog .small {
   #modal #resetStats { margin: .15em 0; padding-block: .45em; }
 }
 
-.trim .model { user-select: none; touch-action: manipulation; }
-.trim .exitPreview {
-  background: #40374b;
-  color: #ffebc4;
-  padding: 0 .65em;
-  border: none;
-  border-radius: .3em;
-  cursor: pointer;
+#modal .storyText { white-space: pre-line; }
+#apps .product .actions button:disabled[id^='sell'] {
+  background: transparent;
+  color: #b6d2c9;
+  opacity: 1;
+  border: 1px dashed #567775;
+  box-shadow: none;
 }
+#apps .buy .upgradeIcon { flex: none; width: clamp(20px, 3cqw, 28px); }
