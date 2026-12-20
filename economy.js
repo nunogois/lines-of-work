@@ -394,8 +394,6 @@ const initial = () => ({
   revisionTarget: null,
   skills: [0, 0, 0, 0],
   orders: -1,
-  rules: [],
-  rushFloor: 30,
   orderResults: [],
   perks: research.map(() => 0),
   keepRights: false,
@@ -531,40 +529,13 @@ function specialize(s, branch, delta) {
   s.skills[branch] += delta
   return true
 }
-const ruleLevels = { bid: 1, guard: 1, release: 2, batch: 4 }
-const slots = (s) => (s.skills[3] >= 3 ? 2 : s.skills[3] >= 1 ? 1 : 0)
-function activeRules(s) {
-  return s.rules
-    .filter((id) => ruleLevels[id] <= s.skills[3])
-    .slice(0, slots(s))
-}
-function toggleRule(s, id) {
-  if (!(ruleLevels[id] <= s.skills[3])) return false
-  const current = activeRules(s)
-  if (current.includes(id)) s.rules = current.filter((r) => r !== id)
-  else if (current.length < slots(s)) s.rules = [...current, id]
-  else return false
-  return true
-}
-const enabledRule = (s, id) =>
-  s.rules.includes(id) && activeRules(s).includes(id)
+// Keep the saved order IDs. Only Stars changes approach within a job.
 function delegatedChoice(s) {
-  if (enabledRule(s, 'guard') && s.bugs >= s.done * density(s) * 0.65) return 1
-  const choice =
-    s.orders === 3
-      ? !s.audited && forecast(s, 1).stars > forecast(s).stars
-        ? 1
-        : 2
-      : s.orders
-  if (choice === 2 && enabledRule(s, 'bid') && options(s).premium < s.rushFloor)
-    return 0
-  return choice
+  if (s.orders !== 3) return s.orders
+  return !s.audited && forecast(s, 1).stars > forecast(s).stars ? 1 : 2
 }
-const idleBurst = (s) =>
-  burstSize(s) *
-  (enabledRule(s, 'batch') && risk(s) < density(s) * 0.35 ? 2 : 1)
-const releaseHelp = (s) =>
-  enabledRule(s, 'release') && s.staff[0] > 0 && s.phase === 'review'
+const idleBurst = (s) => burstSize(s) * (s.skills[3] >= 4 ? 2 : 1)
+const releaseHelp = (s) => s.skills[3] >= 2 && s.staff[0] > 0
 const licenseBoost = (s) => (s.skills[2] >= 3 ? 1.75 : 1) * (1 + 0.2 * s.policy[2])
 const serverBoost = (n) => 1 + 0.12 * n + 0.12 * Math.max(0, n - 5)
 const relay = (s) => s.synergies.relay && s.skills.every(Boolean) && s.staff[0] && s.staff[1]
@@ -584,7 +555,7 @@ function stackBonus(s) {
   const grown = s.products.some(p => !p.outage && p.updates === 3)
   let bonus = grown ? 0.45 : 0.1
   if (relay(s) && s.crew.some(c => c.training)) bonus += 0.25
-  if (grown && s.up[3] && has(s, 8) && activeRules(s).length) bonus += 0.5
+  if (grown && s.up[3] && has(s, 8) && s.skills[3] >= 1) bonus += 0.5
   return bonus
 }
 const power = (s) =>
@@ -1825,8 +1796,6 @@ if (typeof module !== 'undefined')
     fixCost,
     toolCredit,
     eligible,
-    toggleRule,
-    activeRules,
     delegatedChoice,
     idleBurst,
     ratingCap,

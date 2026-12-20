@@ -146,6 +146,8 @@ try {
   const data = JSON.parse(localStorage.getItem(key))
   if (data) {
     s = { ...initial(), ...data.s }
+    delete s.rules
+    delete s.rushFloor
     if (!data.s.version) {
       // Existing saves keep their tools and progress. AI tiers now start later.
       s.up[2] = s.up[2] ? Math.max(1, s.up[2] - 5) : 0
@@ -572,7 +574,6 @@ function editor(j) {
 const buttons = track.map((title, i) => {
   const b = document.createElement('button')
   b.className = 'buy'
-  b.id = 'tool' + i
   b.innerHTML =
     icon([4, 5, 6, 7, 0, 1, 2, 3][i]) +
     '<div>' +
@@ -673,7 +674,6 @@ function shop() {
   $('maxed').hidden = !$('installed').childElementCount
 }
 function home() {
-  highlighted.clear()
   $('apps').hidden = true
   $('projectApp').hidden = false
   $('home').classList.remove('notify')
@@ -699,7 +699,8 @@ function indicators() {
   if (mail) s.inboxSeen = true
   inbox.hidden = false
   $('tabs').children[2].classList.toggle('notify',
-    s.products.some(p => rent(p) < 0 || (primeSale(p) && cycle(p) === 5)))
+    s.products.some(p => p.outage ? s.cash >= upkeep(p) :
+      (rent(p) < 0 && p.age >= 3) || (primeSale(p) && cycle(p) === 5)))
   $('emptyInbox').hidden = mail || !$('offer').hidden
   $('tabs').children[0].classList.toggle(
     'notify',
@@ -730,7 +731,7 @@ function selectTab(i) {
     issueKey = null
     issue()
   }
-  highlightOptions()
+  studioAlerts()
 }
 Array.from($('tabs').children).forEach(
   (b, i) =>
@@ -747,172 +748,28 @@ Array.from($('tabs').children).forEach(
       $('apps').scrollTop = 0
       selectTab(i)
       indicators()
-      // Bring the first new control into view, even on a short phone screen.
-      const first = [...$('apps').querySelectorAll('.justUnlocked')]
-        .find(el => el.getClientRects().length)
-      first?.scrollIntoView({ block: 'nearest' })
     }),
 )
-// The dock marks unvisited options. Keep their outlines through redraws
-// while the player reads the panel, including mobile branch switches.
-let openPanel = -1
-const highlighted = new Set()
-function highlightOptions() {
-  const panel = $('apps').hidden ? -1 : tab
-  if (panel !== openPanel) highlighted.clear()
-  openPanel = panel
-  const options = Array.from($('tabs').children, () => [])
-  const add = (i, key, selector) => options[i].push([key, selector])
-  buttons.forEach((_, i) => {
-    if (eligible(s, i)) add(0, 'tool' + i, '#tool' + i)
-  })
-  research.forEach((_, i) => {
-    if (offered(s, i)) add(0, 'perk' + i + '-' + s.perks[i], '#perk' + i)
-  })
-  for (const c of combos)
-    if (s.synergies[c.id]) add(0, 'combo-' + c.id, '#combos')
-  for (const i of [1, 2])
-    if (has(s, i + 2)) add(1, 'mode' + i, '#mode' + i)
-  if (has(s, 8)) add(1, 'bot' + s.perks[8], '#botClock')
-  if (s.leader != null && s.up[4]) add(1, 'leader', '#teamStatus')
-  s.crew.forEach((c, i) => {
-    if (!c.training) add(1, 'train' + i, '#course' + i)
-  })
-  if (s.up[4] && s.skills[3]) {
-    add(1, 'orders', '#inboxOrders')
-    if (delegated(s)) add(1, 'reviews', '#keepReviews')
-    if (slots(s) === 2) add(1, 'secondSlot', '.rulePanel')
-    for (const id of availableRules())
-      add(1, 'rule-' + id, '[data-rule="' + id + '"]')
-  }
-  for (const p of s.products) {
-    if (p.outage || p.updates < 3)
-      add(2, (p.outage ? 'restore' : 'grow') + p.id, '#update' + p.id)
-    if (p.age >= 3) add(2, 'sell' + p.id, '#sell' + p.id)
-  }
-  for (let i = 0; i < (s.up[4] ? 4 : 3); i++)
-    for (let j = 0; j < visibleTiers(s); j++)
-      add(3, 'skill' + i + '-' + j,
-        '[data-track="' + i + '"],[data-branch="' + i + '"][data-tier="' + j + '"]')
-  if (!$('offer').hidden) add(4, 'offer', '#offer')
-  for (const button of $('letters').querySelectorAll('[data-combo]'))
-    add(4, 'mail-' + button.dataset.combo, '[data-combo="' + button.dataset.combo + '"]')
-  for (const trophy of $('trophies').children)
-    add(5, 'badge-' + trophy.dataset.badge, '[data-badge="' + trophy.dataset.badge + '"]')
-
-  // Existing saves start with familiar options read. Preserve pending
-  // Studio news and surface the new fourth bot level on migration.
+// Only new choices that need a visit to Studio get a one-time dot.
+// Keep the original save keys so existing players don't see repeat alerts.
+function studioAlerts() {
+  const choices = []
+  if (s.up[4]) choices.push('train0')
+  if (s.up[4] && s.skills[3]) choices.push('orders')
+  if (has(s, 3)) choices.push('mode1')
+  if (has(s, 4)) choices.push('mode2')
   if (!s.seenOptions) {
-    highlighted.clear()
-    s.seenOptions = options.flatMap((group, i) =>
-      i === 1 && s.studioNews ? [] : group.map(([key]) => key).filter(key => key !== 'perk8-3'))
+    s.seenOptions = s.studioNews ? [] : choices.slice()
     delete s.studioNews
     dirty = true
   }
-  const seen = new Set(s.seenOptions)
-  for (const el of $('apps').querySelectorAll('.justUnlocked'))
-    el.classList.remove('justUnlocked')
-  options.forEach((group, i) => {
-    const button = $('tabs').children[i]
-    const pending = group.some(([key]) => !seen.has(key))
-    button.classList.toggle('hasNew', pending && panel !== i)
-    button.dataset.label ??= button.title
-    button.title = button.dataset.label + (pending && panel !== i ? ' · New' : '')
-    button.setAttribute('aria-label', button.title)
-    if (panel !== i) return
-    for (const [key, selector] of group) {
-      if (!seen.has(key)) {
-        highlighted.add(key)
-        s.seenOptions.push(key)
-      }
-      if (highlighted.has(key))
-        for (const el of $('apps').querySelectorAll(selector)) el.classList.add('justUnlocked')
-    }
-    if (pending) save()
-  })
-}
-function availableRules() {
-  return Object.keys(ruleLevels).filter(id =>
-    ruleLevels[id] <= s.skills[3] && (id !== 'batch' || s.up[2]))
-}
-function rulePanel() {
-  const current = activeRules(s)
-  const labels = {
-    bid: [
-      'Minimum bonus',
-      'Take extra lines instead of a bonus below ' + s.rushFloor + '%.',
-    ],
-    guard: [
-      'Bugs first',
-      'Override orders and audit at about 1 bug per ' +
-        fmt(Math.round(1 / (density(s) * 0.65))) + ' lines or worse.',
-    ],
-    release: [
-      'Faster repairs',
-      'An engineer doubles automatic fixes after coding.',
-    ],
-    batch: [
-      'Double AI prompts',
-      'Get twice the lines from automatic prompts when bug risk is below ' +
-        pc(density(s) * 0.35) + '.',
-    ],
+  const pending = choices.filter(key => !s.seenOptions.includes(key))
+  const visiting = tab === 1 && !$('apps').hidden
+  $('tabs').children[1].classList.toggle('notify', !visiting && pending.length > 0)
+  if (visiting && pending.length) {
+    s.seenOptions.push(...pending)
+    save()
   }
-  return (
-    '<div class="rulePanel">' +
-    pair('Policies', current.length + ' of ' + slots(s) + ' on') +
-    '<small>' + (current.length === slots(s)
-      ? 'Turn one off to switch policies.'
-      : 'Tap a policy to turn it on.') + '</small>' +
-    availableRules()
-      .map(id => [id, labels[id]])
-      .map(([id, [name, desc]]) => {
-        const selected = current.includes(id)
-        const inactive =
-          id === 'bid' && ![2, 3].includes(s.orders)
-            ? 'Choose Fees or Stars first to use this.'
-            : id === 'guard' && s.orders === -1
-              ? 'Switch off Manual to use this.'
-              : id === 'release' && !s.staff[0]
-                ? 'Assign someone to Engineering.'
-                : ''
-        return (
-          '<button data-rule="' +
-          id +
-          '" aria-pressed="' +
-          selected +
-          '" ' +
-          (!selected && current.length >= slots(s) ? 'disabled' : '') +
-          '><b>' +
-          (selected ? '✓ ' : '') +
-          name +
-          '</b><small>' +
-          desc +
-          (inactive ? ' ' + inactive : '') +
-          '</small></button>' +
-          (id === 'bid' && selected
-            ? '<div class="switch orders">' +
-              [...new Set([24, 30, 36, 42, s.rushFloor])]
-                .sort((a, b) => a - b)
-                .map(
-                  (n) =>
-                    '<button data-floor="' +
-                    n +
-                    '" aria-pressed="' +
-                    (s.rushFloor === n) +
-                    '" class="' +
-                    (s.rushFloor === n ? 'selected' : '') +
-                    '">' +
-                    n +
-                    '%</button>',
-                )
-                .join('') +
-              '</div>'
-            : '')
-        )
-      })
-      .join('') +
-    '</div>'
-  )
 }
 function ordersPanel() {
   if (!s.up[4]) return ''
@@ -920,32 +777,23 @@ function ordersPanel() {
     '<p>Your team works across tabs and for up to 2 hours away. You decide when to ship.</p>'
   if (!s.skills[3])
     return (
-      '<p>Unlock Delegation in Specializations to automate Inbox requests.</p>' +
+      '<p>Learn Delegation in Management to pick a project focus.</p>' +
       note
     )
   const idle = { ...s, phase: 'build', idle: 6, boost: 0, coaching: 0 }
   const rate = passive(idle) + (s.skills[3] >= 3 ? idleBurst(s) / 6 : 0)
   const descriptions = [
-    'Choose each request yourself.',
-    s.skills[0] >= 2
-      ? 'Favor extra lines. Reused code has normal bug risk.'
-      : 'Favor extra lines. Some shortcuts cost money.',
-    'Always audit. The first audit can add 1★.',
-    'Take the cash bonus whenever possible.',
-    'Audit if it adds 1★. Otherwise take the cash bonus.',
+    'You answer requests. Switch focus anytime.',
+    'Take extra lines. Some shortcuts cost money.',
+    'Always audit to fix or prevent bugs.',
+    'Take bonus pay. Some deals need zero bugs.',
+    'Audit for an extra star. Otherwise take cash.',
   ]
   return (
-    pair('After 5s idle', short(rate) + ' lines/s avg.') +
-    (s.skills[3] >= 3 && s.up[2]
-      ? pair('Auto-prompt', short(idleBurst(s)) + ' lines / 6s')
-      : '') +
-    (coverage(s) && s.up[3]
-      ? pair('Team leads', '+' + pc(coverage(s)) + ' agent speed')
-      : '') +
-    '<p>Inbox replies · <span id="handled">' +
+    '<p>Project focus · <span id="handled">' +
     s.orderResults.length +
     '</span> handled</p><div class="switch orders" id="inboxOrders">' +
-    ['Manual', 'Speed', 'Quality', 'Fees', 'Stars first']
+    ['Manual', 'Speed', 'Quality', 'Cash', 'Stars']
       .map(
         (label, i) =>
           '<button id="order' +
@@ -964,21 +812,19 @@ function ordersPanel() {
     '</p>' +
     (delegated(s) ? '<button class="small" id="keepReviews">' +
       (s.keepReviews ? '☑' : '☐') + ' Answer code reviews myself</button>' : '') +
-    rulePanel() +
+    pair('After 5s idle', short(rate) + ' lines/s avg.') +
+    (s.skills[3] >= 3 && s.up[2]
+      ? pair('Auto-prompt', short(idleBurst(s)) + ' lines / 6s')
+      : '') +
+    (coverage(s) && s.up[3]
+      ? pair('Team leads', '+' + pc(coverage(s)) + ' agent speed')
+      : '') +
     note
   )
 }
 function studio() {
   $('studio').innerHTML =
     pair('<h2>Studio</h2>', s.up[4] + ' staff') +
-    '<p>' +
-    (s.up[4]
-      ? 'Payroll ' +
-        pc(payrollRate(s)) +
-        (s.skills[3] >= 2 ? ' (30% off)' : '') +
-        ' · <span id="salesStatus"></span>'
-      : 'No employees') +
-    '</p>' +
     ordersPanel() +
     (has(s, 3) || has(s, 4)
       ? '<p>Build mode</p><div class="switch">' +
@@ -1021,6 +867,14 @@ function studio() {
           : '') +
         '</small>'
       : '') +
+    '<p>' +
+    (s.up[4]
+      ? 'Payroll ' +
+        pc(payrollRate(s)) +
+        (s.skills[3] >= 2 ? ' (30% off)' : '') +
+        ' · <span id="salesStatus"></span>'
+      : 'No employees') +
+    '</p>' +
     (s.leader != null ? '<small class="mint" id="teamStatus"></small>' : '') +
     '<div id="roster"></div>' +
     pair(
@@ -1047,21 +901,17 @@ function studio() {
       on('order' + i, () => {
         s.orders = i - 1
         selectTab(1)
+        issue()
+        indicators()
         save()
       })
-  for (const button of $('studio').querySelectorAll('[data-rule],[data-floor]'))
-    button.onclick = () => {
-      if (button.dataset.rule) toggleRule(s, button.dataset.rule)
-      else s.rushFloor = Number(button.dataset.floor)
-      selectTab(1)
-      save()
-    }
   if ($('keepReviews')) {
     $('keepReviews').setAttribute('aria-pressed', String(s.keepReviews))
     on('keepReviews', () => {
       s.keepReviews = !s.keepReviews
       selectTab(1)
       issue()
+      indicators()
       save()
     })
   }
@@ -1201,7 +1051,9 @@ function clientSubject(state, brief = options(state)) {
 }
 let issueKey = ''
 function issue() {
-  const ready = available(s)
+  const open = available(s)
+  const question = open ? questionFor(s) : null
+  const ready = open && (!delegated(s) || question)
   const requestId = [s.history.length, s.repeatId, s.cancelled, s.event].join()
   const key = ready ? [requestId, delegated(s), s.keepReviews].join() : ''
   const stats = () => {
@@ -1218,7 +1070,6 @@ function issue() {
     $('issue').innerHTML = ''
     return
   }
-  const question = questionFor(s)
   const brief = question || options(s)
   const title = question ? question.prompt : clientSubject(s, brief)
   const choices = brief.choices
@@ -2086,7 +1937,7 @@ function showHelp() {
         : '') +
       '<p>Progress ' +
       (storageOK ? 'saves locally.' : 'cannot be saved in this browser.') +
-      ' Menus pause coding. Your score rewards faster deliveries. Planning and background work count toward time played. Work continues across tabs. Choose Work or press Escape to return. Gold highlights show new options. Orange dots flag affordable upgrades, unspent points, portfolio alerts and unread mail.</p>' +
+      ' Menus pause coding. Your score rewards faster deliveries. Planning and background work count toward time played. Work continues across tabs. Choose Work or press Escape to return. Orange dots flag affordable upgrades, new Studio choices, portfolio alerts, spendable points and unread mail.</p>' +
       '<div class="row">' +
       btn('resetHelp', 'Reset progress', 'secondary') +
       btn('ok', 'Got it') +

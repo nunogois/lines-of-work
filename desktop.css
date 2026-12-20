@@ -1419,33 +1419,6 @@ dialog .small {
   align-self: flex-start;
   margin-top: 0;
 }
-.rulePanel {
-  display: grid;
-  gap: 6px;
-  margin-block: 1em;
-}
-#studio .rulePanel > button {
-  text-align: left;
-  border: 1px solid #53666a;
-  border-radius: 6px;
-  background: #202e36;
-  color: #e7f8ef;
-  padding: 0.55em;
-  font: inherit;
-}
-#studio .rulePanel > button small {
-  display: block;
-  margin-top: 0.25em;
-}
-#studio .rulePanel > button[aria-pressed='true'] {
-  border-color: var(--mint);
-  background: #194c43;
-  color: var(--mint);
-}
-#studio .rulePanel > button:disabled {
-  opacity: 0.55;
-}
-
 #repeatList button small.mint {
   color: var(--mint);
   text-align: right;
@@ -2329,18 +2302,10 @@ dialog .small {
 }
 @keyframes titleBlink {to {opacity:.15}}
 
-#crt #dock button.hasNew {
-  border-color: #ffda84;
-  color: #ffda84;
-  background: #493921;
-  box-shadow: inset 0 0 0 1px #ffda84;
+#studio #inboxOrders + p {
+  margin: 0.35em 0 0.6em;
 }
-#crt #apps .justUnlocked {
-  outline: 2px solid #ffda84;
-  outline-offset: -2px;
+#studio p:has(+ #inboxOrders) {
+  margin: 0.2em 0;
 }
-#crt #apps #botClock.justUnlocked,
-#crt #apps #teamStatus.justUnlocked {
-  color: #ffda84;
-  outline: none;
-}
+#studio #inboxOrders { margin: 0; }

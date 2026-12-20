@@ -560,12 +560,12 @@ const branches = [
   ],
   [
     'Management',
-    ['Delegation', 'Delegate requests · 2× engineering speed after 5s idle'],
-    ['Scheduling', '−30% payroll · Unlock faster automatic fixes'],
-    ['Auto-prompt', '+1 policy slot · Auto-prompt every 6s idle'],
+    ['Delegation', 'Choose a project focus · 2× engineering speed after 5s idle'],
+    ['Scheduling', '−30% payroll · An engineer doubles automatic fixes'],
+    ['Auto-prompt', 'AI writes lines or fixes bugs every 6s idle'],
     [
       'Team leads',
-      'Each staffed role adds 4% engineering speed and 22% idle agent speed · Unlock double AI prompts',
+      'Each staffed role adds 4% engineering speed and 22% idle agent speed · Double automatic AI output',
     ],
   ],
 ]
@@ -615,21 +615,20 @@ function skillTree() {
             .slice(0, visibleTiers(s))
             .map(([title, text], j) => {
               if (i === 3 && j === 2 && !s.up[2]) {
-                title = 'Coordination'
-                text = '+1 policy slot'
+                text = 'Buy an AI assistant to get automatic prompts every 6s idle.'
               }
               if (i === 3 && j === 3)
                 text =
                   '+4% engineering speed per staffed role' +
                   (s.up[3] ? ' · +22% idle agent speed per staffed role' : '') +
-                  (s.up[2] ? ' · Unlock double AI prompts' : '')
+                  (s.up[2] ? ' · Double automatic AI output' : '')
               const owned = j < n,
                 undo = owned && j === n - 1
               const enabled = edit && (undo || (j === n && left))
               return (
                 '<button data-branch="' +
                 i +
-                '" data-tier="' + j + '" data-step="' +
+                '" data-step="' +
                 (owned ? -1 : 1) +
                 '" class="' +
                 (owned ? 'learned' : '') +
@@ -674,7 +673,7 @@ function letter(id, subject, body, read = false) {
 }
 function comboText(combo) {
   return combo.bonus + (combo.id === 'stack' && revealedTool(s, 3)
-    ? ' A fully grown app, agents, a maintenance bot and an active policy add 50%.'
+    ? ' A fully grown app, agents, a maintenance bot and Delegation add 50%.'
     : '')
 }
 function synergyMail() {
@@ -797,7 +796,6 @@ function mailroom() {
       const button = document.createElement('button')
       button.className = 'small'
       const combo = combos.find((c) => m.id === 'combo-' + c.id)
-      if (combo && !read) button.dataset.combo = combo.id
       button.textContent =
         (combo && !read ? 'Unlock · ' + combo.name : m.subject) + ' ↗'
       button.onclick = () => {
@@ -824,7 +822,6 @@ function mailroom() {
         $('message').textContent = m.body
         on('ok', closeModal)
         mailroom()
-        highlightOptions()
         indicators()
         save()
       }
@@ -849,8 +846,10 @@ function achievements() {
   }
   $('tabs').children[5].hidden = !s.badges.length
   $('trophies').innerHTML = badges
-    .map(([, name, goal], i) => !s.badges.includes(name) ? '' :
-        '<div class="trophy earned" data-badge="' + i + '"><b>★ ' +
+    .filter(([, name]) => s.badges.includes(name))
+    .map(
+      ([, name, goal]) =>
+        '<div class="trophy earned"><b>★ ' +
         name +
         '</b><small>' +
         goal +
