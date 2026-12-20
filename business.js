@@ -395,7 +395,7 @@ function news() {
   const pending = headlineOffer(s)
   $('news').replaceChildren()
   if (!pending) return
-  $('news').innerHTML = btn('headline', headlineTitles[pending.type] + ' ↗')
+  $('news').innerHTML = btn('headline', headlineTitles[pending.type])
   on('headline', () => {
     const offer = headlineOffer(s)
     if (!offer) return
@@ -406,13 +406,12 @@ function news() {
     if (cannotRestore) choices[1][1].push('Insufficient cash')
     show(
       '<div class="row briefHead"><h2>' + title + '</h2>' +
-        btn('laterNews', 'Close', 'secondary') +
         '</div><p class="briefPrompt">' + copy +
         '</p><div class="briefChoices">' +
         choices.map(([label, effects], i) =>
           briefChoice(ids[i], label, effects, '', i === 1 && cannotRestore),
         ).join('') +
-        '</div>',
+        '</div>' + closeBar('laterNews'),
       true,
     )
     on('laterNews', closeModal)
@@ -427,38 +426,6 @@ function news() {
       }),
     )
   })
-}
-function scoreHtml(card) {
-  const dollars = (n) => '$' + fmt(n)
-  return (
-    '<section class="scorecard">' +
-    pair('Company value', money(card.score), 'mint') +
-    (card.elapsed != null ? pair('Time played', clock(card.elapsed)) : '') +
-    pair('Completion', fmt(card.completion) + '%') +
-    '<progress aria-label="Career completion" max="100" value="' +
-    card.completion +
-    '"></progress>' +
-    card.parts.map(([label, n, max]) => pair(label, n + ' / ' + max)).join('') +
-    '<p class="mint">You got ' + card.endingsSeen + '/' + endingIds.length + ' endings</p>' +
-    '<details><summary>How you scored</summary>' +
-    pair('Cash', dollars(card.cash)) +
-    pair('Last five new invoices × ' + (card.reputation == null ? '5' : card.reputation.toFixed(2) + '★'), dollars(card.contracts)) +
-    pair('One hour of licenses', dollars(card.licenses)) +
-    pair('Staff value', dollars(card.team)) +
-    (card.base != null ? pair('Adjusted value', dollars(card.base)) : '') +
-    pair('Completion bonus', '+' + dollars(card.bonus), 'mint') +
-    (card.speedBonus != null ? pair('Pace bonus', '+' + dollars(card.speedBonus), 'mint') +
-      (card.mastery ? pair('Full stack', '+' + dollars(card.mastery), 'mint') : '') +
-      (card.hits ? pair(card.hits + ' correct reviews', '+' + dollars(card.reviewsBonus), 'mint') : '') +
-      (card.reach > 1 ? pair('Operating value', dollars(card.operatingValue)) +
-        pair('Market reach', '×' + fmt(card.reach), 'mint') +
-        '<p>Each new contract expands your market. Buyers multiply your operating value by your reach.</p>' : '') +
-      '<p>Your average best rating multiplies the last five new invoices. Cash and assets have diminishing returns. Your pace bonus tops out at an average of 24 seconds per new contract. Planning and team work count, including work done while away.</p>' : '') +
-    card.parts
-      .map(([label, , , weight]) => pair(label, weight + '%'))
-      .join('') +
-    '</details></section>'
-  )
 }
 const stories = {
   acquired: {
@@ -529,7 +496,6 @@ function endingMail() {
   box.innerHTML = unread.length ? '<b>New endings</b>' + unread.map(offerButton).join('') : ''
   archive.hidden = !read.length
   if (archive.hidden) archive.open = false
-  $('endingTally').textContent = '· ' + endingCount(s) + '/' + endingIds.length + ' seen'
   opened.innerHTML = read.map(offerButton).join('')
   for (const id of ids) on('route' + id, () => {
     if (!s.readInvitations.includes(id)) s.readInvitations.push(id)
@@ -692,13 +658,14 @@ function skillTree() {
 
 // Mail is opt-in. Milestone bonuses are already on payroll when mail arrives.
 function letter(id, subject, body, read = false) {
-  if (!s.letters.some((m) => m.id === id))
-    s.letters.unshift({ id, subject, body, read })
+  const existing = s.letters.find(m => m.id === id)
+  if (!existing) s.letters.unshift({ id, subject, body, read })
+  else if (['afterparty', 'mastery', 'servers'].includes(id)) existing.body = body
 }
 function comboText(combo) {
-  return combo.bonus + (combo.id === 'stack' && revealedTool(s, 3)
-    ? ' A fully grown app, agents, a maintenance bot and Delegation add 50%.'
-    : '')
+  if (combo.id !== 'stack') return combo.bonus
+  const boost = stackBonus(s)
+  return boost ? 'Your studio writes ' + pc(boost) + ' more code.' : 'Currently inactive.'
 }
 function synergyMail() {
   const next = nextCombo(s)
@@ -743,7 +710,7 @@ function returningMail() {
   const name = jobs[id].name
   const active = s.repeatId === id
   box.innerHTML = btn('clientRequest', (active ? 'In progress' : 'Returning client') +
-    ' · ' + name + ' ↗', client.read ? '' : 'unread')
+    ' · ' + name, client.read ? '' : 'unread')
   on('clientRequest', () => {
     client.read = true
     $('clientRequest').classList.remove('unread')
@@ -774,8 +741,7 @@ function returningMail() {
       '”</p><p class="mint">Replay with zero bugs for an extra ' + money(clientFee(s)) +
       ' and +1★ up to ' + ratingCap(s) + '★.</p><p>' +
       (active ? 'You’re already working on this one.' : ready ? 'All your tools are welcome.' : 'Finish your current project first.') +
-      ' Any clean replay counts.</p><div class="row">' + btn('laterClient', 'Close', 'secondary') +
-      (ready ? btn('startClient', 'Replay now', 'primary') : '') + '</div>', true)
+      ' Any clean replay counts.</p>' + closeBar('laterClient', ready ? btn('startClient', 'Replay now', 'primary') : ''), true)
     on('laterClient', closeModal)
     if (ready) on('startClient', () => {
       closeModal()
@@ -811,8 +777,7 @@ function mailroom() {
     letter(
       'mastery',
       'HR · We found the second page',
-      'You can earn all ' + milestones.length + ' points at ' + milestones.at(-1) +
-        '★. Replay old projects and beat their best ratings to keep earning stars. Apparently the promotion form was double-sided.',
+      'Turns out you can keep earning skill points. Apparently the promotion form was double-sided.',
     )
   if (s.job >= 3)
     letter(
@@ -828,7 +793,7 @@ function mailroom() {
       'We rented a stadium. Both fans are sitting together. Losses eat into other subscriptions, but your savings are safe. Sell the app, grow it, or beat its best rating on a bug-free replay to get the crowd back.')
   if (s.job === jobs.length)
     letter('afterparty', 'Studio · All 96 contracts shipped',
-      'The client list is empty. We checked under the duck. You can replay any project, buy upgrades and aim for 10★ on all 96. Check Achievements for your remaining goals. You never need to keep rights. Career offers stay in your Inbox until you’re ready.')
+      'The client list is empty. We checked under the duck. You can still take repeat jobs. Or check your Inbox. Earth left a message.')
   if (s.job >= 40)
     letter(
       'maintenance',
@@ -839,7 +804,7 @@ function mailroom() {
     letter(
       'servers',
       'IT · The build queue is clear',
-      'Build servers speed up typing and automatic work. Levels 1–5 add 12% of base output each. Later levels add 24% each. The office kettle and the servers now take turns.',
+      'Build servers speed up typing and automatic work. The office kettle and the servers now take turns.',
     )
   if (s.up[4])
     letter(
@@ -903,24 +868,16 @@ function mailroom() {
       button.className = 'small'
       const combo = combos.find((c) => m.id === 'combo-' + c.id)
       button.textContent =
-        (combo && !read ? 'Unlock · ' + combo.name : m.subject) + ' ↗'
+        (combo && !read ? 'Unlock · ' + combo.name : m.subject)
       button.onclick = () => {
         const unlocked = combo && !m.read && activateCombo(s, combo)
         m.read = true
         if (unlocked) render()
         show(
-          combo
-            ? '<div class="comboMail"><div class="row briefHead"><h2 id="subject"></h2>' +
-                btn('ok', 'Close', 'secondary') +
-                '</div><p class="mint">' +
-                comboText(combo) +
-                '</p><small>' +
-                combo.parts +
-                '</small><p id="message"></p></div>'
-            : '<div class="row briefHead"><h2 id="subject"></h2>' +
-                btn('ok', 'Close', 'secondary') +
-                '</div><p class="mailMessage" id="message"></p>',
-          true,
+          '<div class="briefHead"><h2 id="subject"></h2></div>' +
+          (combo ? '<div class="comboMail"><p class="mint">' + comboText(combo) +
+            '</p><small>' + combo.parts + '</small></div>' : '') +
+          '<p class="mailMessage" id="message"></p>' + closeBar(), true,
         )
         $('subject').textContent = unlocked
           ? 'Unlocked · ' + combo.name
@@ -948,23 +905,13 @@ function achievements() {
     if (completed) celebrateMastery()
     corner(
       'unlocks',
-      completed ? '★ 100% complete!' : '★ Achievement unlocked',
+      completed ? '★ Gold star earned!' : '★ Achievement unlocked',
       completed ? completionBadge :
         fresh[0][1] + (fresh.length > 1 ? ' +' + (fresh.length - 1) : ''),
     )
   }
   $('tabs').children[5].hidden = !s.badges.length
   $('goldStar').hidden = !s.badges.includes(completionBadge)
-  const progress = careerProgress(s)
-  const expanded = $('careerProgress').querySelector('details')?.open
-  const missing = careerBadges(s).filter(([earned, name]) => !earned && !s.badges.includes(name))
-  $('careerProgress').innerHTML = pair('Career completion', fmt(progress.completion) + '%', 'mint') +
-    (ratingCap(s) === 10 ? pair('10★ projects', perfectCount(s) + ' / ' + jobs.length) : '') +
-    pair('Endings', endingCount(s) + ' / ' + endingIds.length) +
-    '<details' + (expanded ? ' open' : '') + '><summary>How to reach 100%</summary>' +
-    progress.parts.map(([label, count, max]) => pair(label, count + ' / ' + max)).join('') +
-    missing.map(([, , goal]) => '<p>☆ ' + goal + '</p>').join('') +
-    '<p>Earn 10★ on all 96 projects. The Maintenance bot can help. Keeping rights and collecting endings are optional.</p></details>'
   $('trophies').innerHTML = badges
     .filter(([, name]) => s.badges.includes(name))
     .map(
@@ -972,7 +919,7 @@ function achievements() {
         '<div class="trophy earned"><b>' + (id ? endingIcons[id] : '★ ') +
         name +
         '</b><small>' +
-        (id ? 'Ending · ' + stories[id].title : goal) +
+        (id ? 'Ending · ' + stories[id].title : name === completionBadge ? 'The whole studio is taking tomorrow off.' : goal) +
         '</small></div>',
     )
     .join('')

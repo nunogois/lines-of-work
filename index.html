@@ -15,7 +15,7 @@
   <meta property="og:url" content="https://nunogois.github.io/lines-of-work/" />
   <meta property="og:title" content="Lines of Work — The Lost Art of Software Development" />
   <meta property="og:description" content="Rediscover the ancient art of typing your own code. Get paid by the line, fix yesterday’s bugs and find out who wrote them in this free incremental game." />
-  <meta property="og:image" content="https://nunogois.github.io/lines-of-work/share.png?v=0.1.14" />
+  <meta property="og:image" content="https://nunogois.github.io/lines-of-work/share.png?v=0.1.15" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
@@ -24,7 +24,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Lines of Work — The Lost Art of Software Development" />
   <meta name="twitter:description" content="Rediscover the ancient art of typing your own code. Get paid by the line, fix yesterday’s bugs and find out who wrote them in this free incremental game." />
-  <meta name="twitter:image" content="https://nunogois.github.io/lines-of-work/share.png?v=0.1.14" />
+  <meta name="twitter:image" content="https://nunogois.github.io/lines-of-work/share.png?v=0.1.15" />
   <meta name="twitter:image:alt" content="Lines of Work — The Lost Art of Software Development. A retro monitor displays the pixel-art title over a nighttime skyline, with a keyboard and rubber duck below." />
   <style>
     * {
@@ -574,8 +574,8 @@
       }
     }
   </style>
-  <link rel="stylesheet" href="studio.css?v=0.1.14" />
-  <link rel="stylesheet" href="desktop.css?v=0.1.14" />
+  <link rel="stylesheet" href="studio.css?v=0.1.15" />
+  <link rel="stylesheet" href="desktop.css?v=0.1.15" />
   <main>
     <section class="station">
       <div id="surround">
@@ -587,7 +587,7 @@
               <div class="brand">
                 <svg
                   class="logo"
-                  aria-label="Lines of Work"
+                  aria-hidden="true"
                   viewBox="0 0 16 16"
                   shape-rendering="crispEdges"
                 >
@@ -600,7 +600,7 @@
                     d="M5 10h1v2H5zm5 0h1v2h-1zm-4 3h4v1H6z"
                   />
                 </svg>
-                <h1>Lines of Work<span id="goldStar" hidden title="100% career completion" aria-label="100% career completion">★</span></h1>
+                <h1 aria-label="Lines of Work"><span id="brandName"></span><span id="goldStar" hidden title="Gold star" aria-label="Gold star">★</span></h1>
               </div>
               <div class="controls">
                 <strong id="cash" aria-label="Balance"></strong>
@@ -615,7 +615,7 @@
                     </svg>
                   </summary>
                   <div class="dropdown">
-                    <button id="log">History</button
+                    <button id="log">Stats</button
                     ><button id="sound">Sound on</button
                     ><button id="help">Help</button>
                     <button id="abandon" hidden>Abandon project</button>
@@ -758,14 +758,13 @@
                   <div id="endingMail" hidden></div>
                   <div id="letters"></div>
                   <details id="endingArchive" hidden>
-                    <summary>Endings <small id="endingTally"></small></summary>
+                    <summary>Endings</summary>
                     <div id="openedEndings"></div>
                   </details>
                   <details id="archive" hidden><summary>Read mail</summary><div id="readMail"></div></details>
                 </section>
                 <section id="awards" hidden>
                   <h2>Achievements</h2>
-                  <div id="careerProgress"></div>
                   <div id="trophies"></div>
                 </section>
               </aside>
@@ -786,7 +785,7 @@
             </nav>
           </div>
           <div class="row trim">
-            <span class="vents"></span><span class="model">LW–01</span>
+            <span class="vents"></span><span class="model">LW–DEV</span>
           </div>
         </div>
       </div>
@@ -801,18 +800,18 @@
     <h2>Reset progress?</h2>
     <p>
       Start again in the bedroom. This clears your career, money, tools,
-      projects and endings seen. Your sound setting stays the same.
+      projects and achievements. Your sound setting stays the same.
     </p>
     <div class="row">
       <button id="cancelReset" class="small secondary" autofocus>Cancel</button
       ><button id="confirmReset" class="small">Reset progress</button>
     </div>
   </dialog>
-  <script src="questions.js?v=0.1.14"></script>
-  <script src="economy.js?v=0.1.14"></script>
-  <script src="icons.js?v=0.1.14"></script>
-  <script src="room.js?v=0.1.14"></script>
-  <script src="business.js?v=0.1.14"></script>
-  <script src="title.js?v=0.1.14"></script>
-  <script src="game.js?v=0.1.14"></script>
+  <script src="questions.js?v=0.1.15"></script>
+  <script src="economy.js?v=0.1.15"></script>
+  <script src="icons.js?v=0.1.15"></script>
+  <script src="room.js?v=0.1.15"></script>
+  <script src="business.js?v=0.1.15"></script>
+  <script src="title.js?v=0.1.15"></script>
+  <script src="game.js?v=0.1.15"></script>
 </html>

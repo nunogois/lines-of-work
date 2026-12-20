@@ -19,7 +19,8 @@ function showTitle() {
   document.addEventListener('keydown', start, capture)
 }
 
-function titleArt() {
+// The monitor, title screen and exported cards use the same bitmap lettering.
+function brandLetters(label) {
   // Variable-width bitmap letters.
   const glyphs = {
     L: [24,24,24,24,24,24,31], I: [15,6,6,6,6,6,15],
@@ -28,17 +29,26 @@ function titleArt() {
     F: [31,24,24,30,24,24,24], W: [99,99,99,107,127,119,99],
     R: [62,51,51,62,60,54,51], K: [27,27,30,28,30,27,27],
   }
+  let path = '', x = 0
+  for (const letter of label) {
+    if (letter === ' ') { x += 3; continue }
+    const cols = ({ W:7, I:4, N:6, R:6 })[letter] || 5
+    glyphs[letter].forEach((bits, row) => {
+      for (let i = 0; i < cols; i++)
+        if (bits & (1 << (cols-i-1))) path += 'M'+(x+i)+' '+row+'h1v1h-1z'
+    })
+    x += cols + 1
+  }
+  return { path, width: x - 1 }
+}
+function brandWordmark() {
+  const {path, width} = brandLetters('LINES OF WORK')
+  return `<svg viewBox="0 0 ${width} 7" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="${path}"/></svg>`
+}
+function titleArt() {
   function word(label, y, width, height, ink, shade) {
-    let path = '', x = 0
-    for (const letter of label) {
-      const cols = ({ W:7, I:4, N:6, R:6 })[letter] || 5
-      glyphs[letter].forEach((bits, row) => {
-        for (let i = 0; i < cols; i++)
-          if (bits & (1 << (cols-i-1))) path += 'M'+(x+i)+' '+row+'h1v1h-1z'
-      })
-      x += cols + 1
-    }
-    return `<g transform="translate(${-width/2} ${y}) scale(${width/(x-1)} ${height/7})">
+    const {path, width: units} = brandLetters(label)
+    return `<g transform="translate(${-width/2} ${y}) scale(${width/units} ${height/7})">
       <path d="${path}" transform="translate(0 1)" fill="#12152e"/>
       <path d="${path}" transform="translate(0 .62)" fill="${shade}"/>
       <path d="${path}" fill="url(#${ink})"/></g>`
@@ -71,7 +81,8 @@ function titleArt() {
         <linearGradient id="phosphor" x2="0" y2="1"><stop stop-color="#f2ffe1"/><stop offset="1" stop-color="#77ffca"/></linearGradient>
         <linearGradient id="apricot" x2="0" y2="1"><stop stop-color="#fff5bd"/><stop offset="1" stop-color="#ff995f"/></linearGradient>
       </defs>
-      ${word('LINES',1,224,40,'phosphor','#329e91')}
+      <g transform="translate(-112 2) scale(2.5)">${document.querySelector('.brand .logo').innerHTML}</g>
+      <g transform="translate(24 0)">${word('LINES',1,176,40,'phosphor','#329e91')}</g>
       <path fill="#79debf" d="M-104 51h80v2h-80zm8 5h72v1h-72zM24 51h80v2H24zm0 5h72v1H24z"/>
       ${word('OF',47,32,12,'phosphor','#329e91')}
       ${word('WORK',64,224,40,'apricot','#c85a5f')}

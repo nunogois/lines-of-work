@@ -1,6 +1,8 @@
-// Help reports the loaded asset version, independent of the save format.
+// The model plate follows the installed release, independently of the save format.
 const gameVersion = new URL(document.currentScript.src).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
+document.querySelector('.trim .model').textContent = 'LW–' + (gameVersion || 'DEV')
+$('brandName').innerHTML = brandWordmark()
 const paths = [
   'M4 4h16v13H4z M8 21h8 M12 17v4 M9 9v1 M15 9v1 M10 13h4',
   'M7 7l-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16',
@@ -280,6 +282,9 @@ function fitDialogs() {
 new ResizeObserver(fitDialogs).observe($('crt'))
 window.addEventListener('resize', fitDialogs)
 window.addEventListener('scroll', fitDialogs)
+function closeBar(id = 'ok', action = '') {
+  return '<footer class="dialogFoot">' + action + btn(id, 'Close', 'secondary') + '</footer>'
+}
 function show(html, escape = false) {
   fitDialogs()
   dialog.innerHTML = html
@@ -951,14 +956,13 @@ function showQuestion(q) {
   const name = activeJob(s).name
   const perks = '+' + money(q.reward) + ' on delivery · +' + short(q.lines) +
     (q.lines === 1 ? ' bug-free line' : ' bug-free lines') + (s.audited ? '' : ' · Free audit')
-  const heading = '<div class="row briefHead"><h2>Code review</h2>' +
-    btn('laterBrief', 'Close', 'secondary') + '</div>'
+  const heading = '<div class="briefHead"><h2>Code review</h2></div>'
   show(
     heading + briefProject() + '<p class="briefPrompt">' + q.prompt + '</p>' +
     '<p class="briefNote">Correct answer earns ' + perks + '. No penalty for a miss.</p>' +
     '<div class="briefChoices">' +
     q.choices.map((choice, i) => briefChoice('answer' + i, choice)).join('') +
-    '</div>',
+    '</div>' + closeBar('laterBrief'),
     true,
   )
   on('laterBrief', closeModal)
@@ -1070,7 +1074,7 @@ function issue() {
   $('issue').innerHTML =
     '<button type="button" id="brief" class="small briefEntry" aria-haspopup="dialog">' +
     '<span class="briefEntryHeader"><span class="briefProjectName">' +
-    briefProjectName() + '</span><span aria-hidden="true">↗</span></span>' +
+    briefProjectName() + '</span></span>' +
     '<strong class="briefEntryTitle">' + title + '</strong>' +
     '<span class="briefStats" id="briefStats"><span class="projectLines"></span>' +
     '<span class="projectBugs"></span></span></button>'
@@ -1120,7 +1124,6 @@ function issue() {
     ]
     show(
       '<div class="row briefHead"><h2>Client request</h2>' +
-        btn('laterBrief', 'Close', 'secondary') +
         '</div>' + briefProject() + '<p class="briefPrompt">' + title +
         '</p><p class="briefNote">Projections assume all bugs are fixed' +
         (best ? ' · Your record ' + best + '★' : '') +
@@ -1130,7 +1133,7 @@ function issue() {
             briefOutcome(forecasts[i].stars, forecasts[i].net, best)),
         ).join('') +
         '</div><div class="briefBaseline"><span>Without changes</span>' +
-        briefOutcome(baseline.stars, baseline.net) + '</div>',
+        briefOutcome(baseline.stars, baseline.net) + '</div>' + closeBar('laterBrief'),
       true,
     )
     on('laterBrief', closeModal)
@@ -1160,48 +1163,17 @@ function issue() {
 }
 let samples = [],
   lastPaint = ''
-function benchmark() {
-  return (
-    2 * tapSize(s) * (has(s, 7) ? 1 + (macroPower(s) - 1) / effect(s, 7) : 1) +
-    (burstSize(s) / 4) * (has(s, 1) ? 1 + 1 / effect(s, 1) : 1) +
-    passive(s)
-  )
-}
 on('reward', () => {
   if (!['build', 'review'].includes(s.phase)) return
   const bill = shippingQuote(s)
-  const { practice, tests, skills } = qualitySources(s)
-  const repeatBonus =
-    bill.potential - Number(!!bill.betaStar) - bill.auditStar - quality(s)
-  const appliedPractice = Math.min(practice, 4 - tests - skills)
+  const clean = shippingQuote({ ...s, bugs: 0 })
   show(
     '<h2>Project rating</h2>' +
-      pair('Starting rating', '1★') +
-      (appliedPractice
-        ? pair('Bug-free deliveries', '+' + appliedPractice + '★')
-        : '') +
-      (tests ? pair('Test suite', '+' + tests + '★') : '') +
-      (skills ? pair('Quality skills', '+' + skills + '★') : '') +
-      (repeatBonus ? pair('Replay bonus', '+' + repeatBonus + '★') : '') +
-      (bill.auditStar ? pair('Audit', '+1★') : '') +
-      (bill.betaStar
-        ? pair('Beta testers', '+1★', 'mint')
-        : bill.betaPossible != null
-          ? pair('Beta testers', '1 in 3 chance of +1★')
-          : '') +
-      pair('With all bugs fixed', bill.potential + '★', 'mint') +
-      (bill.potential > bill.stars ? pair('Open bugs', '−1★', 'orange') : '') +
-      pair('Current rating', bill.stars + '★ · +' + money(bill.bonus), 'mint') +
-      (s.job >= 16
-        ? '<p>After 5★, each bug-free five-star replay adds one star up to your rank limit of '
-        : '<p>Current rating limit ') +
-      ratingCap(s) +
-      '★. Each extra star pays ' + (bill.term === 3 ? 20 : 10) +
-      '% of the base fee. Beating your record on a replay pays another ' +
-      (s.synergies.royalties ? 55 : 30) + '%.</p>' +
-      termLabel(s.repeatId) +
-      btn('ok', 'Close'),
-    true,
+    pair('Current rating', bill.stars + '★') +
+    pair('Estimated pay', money(bill.net), 'mint') +
+    (s.bugs ? pair('With all bugs fixed', clean.stars + '★ · ' + money(clean.net), 'mint') : '') +
+    (s.repeatId != null ? pair('Your record', bestRating(s, s.repeatId) + '★') : '') +
+    termLabel(s.repeatId) + closeBar(), true,
   )
   on('ok', closeModal)
 })
@@ -1339,16 +1311,11 @@ function pickRepeat(selected, select) {
   const open = rows.filter(r => r.best < 10)
   const atTopRank = ratingCap(s) === 10
   if (atTopRank) open.sort((a, b) => a.best - b.best)
-  const hint = atTopRank
-    ? (open.length ? open.length + (open.length === 1 ? ' project left to perfect.' :
-        ' projects below 10★ · Lowest ratings first.') : 'All ' + rows.length + ' at 10★. Replay any of them for cash.')
-    : 'Replay a shipped project for another payout. Beat your record to earn the extra stars and ' +
-      (s.synergies.royalties ? 55 : 30) + '% more base pay. Your record never drops.'
+  const hint = atTopRank && open.length ? 'Lowest ratings first.' :
+    'Replay a shipped project for another payout. Your best rating stays on record.'
   show(
-    '<div class="historyHead"><div class="row"><h2>Choose a past project</h2>' +
-      btn('ok', 'Close') +
-      '</div></div><small class="replayHelp">' + hint + '</small><div id="repeatList"></div>',
-    true,
+    '<h2>Choose a past project</h2><small class="replayHelp">' +
+      hint + '</small><div id="repeatList"></div>' + closeBar(), true,
   )
   on('ok', closeModal)
   const rowsHtml = entries => entries.map(
@@ -1446,8 +1413,7 @@ function board() {
     nextBill.stars +
     '★' + termLabel(null) +
     (referenceReady(s) ? '<small style="display:block;color:inherit">Reference · +75% output</small>' : '')
-    : '<span class="label">Earth saved!</span><b>View endings ↗</b>' +
-      fmt(careerProgress(s).completion) + '% complete · ' + endingCount(s) + '/' + endingIds.length + ' endings') +
+    : '<span class="label">Earth saved!</span><b>View endings</b>Open Inbox') +
     '</button>' +
     '<button id="older" aria-haspopup="dialog"></button><button id="repeat"></button></div>'
   const refresh = (chosen) => {
@@ -1775,7 +1741,7 @@ function memo(oldHuman) {
           5: 'Please invite HR to your next performance review. No preparation needed.',
         }[milestone] +
         '</p>' +
-        btn('ok', 'Back to work'),
+        closeBar(),
       true,
     )
     on('ok', closeModal)
@@ -1984,7 +1950,7 @@ function careerTitle(card) {
 }
 
 // Draw at export resolution. No screenshots, external assets or player data leave the device.
-function careerPicture(card, title) {
+function careerPicture(card, title, stats) {
   const canvas = document.createElement('canvas')
   canvas.width = 1200
   canvas.height = 720
@@ -2018,8 +1984,25 @@ function careerPicture(card, title) {
         if ((j+x+k)%5 && x+k<196 && !(x+k>=164 && x+k<=183 && j>=27)) rect(x+k,j,2,2,(j+k)%3 ? '#986693' : gold)
   }
   rect(3,42,194,4,ink)
-  rect(10,9,92,14,ink)
-  text('LINES OF WORK',14,20,60,mint)
+  rect(9,8,111,19,ink)
+  ctx.save()
+  ctx.translate(66,60)
+  ctx.scale(5.5,5.5)
+  for (const part of document.querySelectorAll('.brand .logo path')) {
+    ctx.fillStyle = part.getAttribute('fill')
+    ctx.fill(new Path2D(part.getAttribute('d')))
+  }
+  ctx.restore()
+  ctx.save()
+  ctx.translate(174,78)
+  ctx.scale(7,8)
+  const first = brandLetters('LINES OF')
+  ctx.fillStyle = mint
+  ctx.fill(new Path2D(first.path))
+  ctx.translate(first.width + 4,0)
+  ctx.fillStyle = '#ffae78'
+  ctx.fill(new Path2D(brandLetters('WORK').path))
+  ctx.restore()
   // Duck on the roof, with a crown for a complete career.
   const pixels = [
     '      ######     ','     #yyyyyy#    ','     #yyyyky#    ',
@@ -2037,30 +2020,35 @@ function careerPicture(card, title) {
   text('COMPANY VALUE',100,65,29,mint,'center')
   text('$' + fmt(card.score),100,78,78,gold,'center')
   rect(10,83,180,1,'#3b465c')
-  const stats = [
-    ['COMPLETE',card.completion + '%'],['STARS',s.stars + '/' + jobs.length*10],
-    ['ENDINGS',card.endingsSeen + '/' + endingIds.length],['PLAY TIME',clock(card.elapsed)],
-  ]
   stats.forEach(([label,value],i) => {
-    text(label,31+46*i,92,28,mint,'center')
+    text(label.toUpperCase(),31+46*i,92,28,mint,'center')
     text(value,31+46*i,101,39,white,'center',43)
   })
   text('nunogois.github.io/lines-of-work',100,113,28,'#b3b4d7','center')
   return canvas
 }
 
+function careerStats(card, credits = false) {
+  return [
+    credits ? ['Complete', card.completion + '%'] : ['Shipped', fmt(s.history.length)],
+    ['Stars', fmt(s.stars)],
+    credits ? ['Endings', card.endingsSeen + '/' + endingIds.length] : ['Lines', short(s.total)],
+    ['Play time', clock(card.elapsed)],
+  ]
+}
 function showCareerCard(back) {
   const card = scorecard(s)
   const title = careerTitle(card)
-  const canvas = careerPicture(card,title)
+  const stats = careerStats(card, back === ending)
+  const canvas = careerPicture(card,title,stats)
   show('<section class="careerCard" aria-label="Career card"><div class="row">' +
     btn('cardBack','Back','secondary') +
     '<button class="small secondary" id="cardShare" hidden>Share</button>' +
     '<a class="small primary" id="cardDownload" download="lines-of-work.png">Save PNG</a></div>' +
     '<small role="status" id="cardStatus"></small><img id="cardPreview"></section>')
   const preview = $('cardPreview')
-  preview.alt = title + ' · Company value $' + fmt(card.score) + ' · ' + card.completion +
-    '% complete · ' + s.stars + ' stars · ' + card.endingsSeen + ' endings · ' + clock(card.elapsed)
+  preview.alt = title + ' · Company value $' + fmt(card.score) + ' · ' +
+    stats.map(([label,value]) => label + ' ' + value).join(' · ')
   preview.src = $('cardDownload').href = canvas.toDataURL('image/png')
   on('cardBack',back)
   dialog.oncancel = e => { e.preventDefault(); back() }
@@ -2113,8 +2101,8 @@ function ending(celebrate = false) {
     btn('backEnding', 'Continue career', 'primary') +
     btn('endingCard', 'Career card', 'secondary') +
     '<h3>Your career highlights</h3>' + highlightReel() +
-    '<details><summary>Score · ' + money(card.score) + ' · ' + card.completion + '% complete</summary>' +
-    scoreHtml(card) + '</details>' +
+    pair('Company value', money(card.score), 'mint') +
+    pair('Career completion', card.completion + '%', 'mint') +
     '<details><summary>Who wrote the code?</summary>' +
     pair('You', fmt(s.total - s.auto - s.ai - s.team)) +
     pair('Team', fmt(s.team)) +
@@ -2124,7 +2112,7 @@ function ending(celebrate = false) {
     pair('Bug deductions', '$' + fmt(s.lost)) +
     pair('Final balance', money(s.cash)) +
     '</details><div class="row">' +
-    btn('past', 'History', 'secondary') + btn('endHelp', 'Help', 'secondary') + '</div></section>',
+    btn('past', 'Stats', 'secondary') + btn('endHelp', 'Help', 'secondary') + '</div></section>',
   )
   curtainCall(s.ending)
   if (celebrate === true) {
@@ -2141,117 +2129,55 @@ function ending(celebrate = false) {
     commitChange()
   })
   on('endingCard', () => showCareerCard(ending))
-  on('past', historyScreen)
+  on('past', statsScreen)
   on('endHelp', showHelp)
 }
-on('log', historyScreen)
-function historyScreen() {
-  const time = s.history.reduce((sum, r) => sum + r.seconds, 0) + s.seconds
-  show(
-    '<div class="row historyHead"><h2>History</h2>' +
-      btn('ok', 'Close') +
-      '</div>' + btn('historyCard', 'Career card', 'secondary') + scoreHtml(scorecard(s)) + '<p>' +
-      s.history.length +
-      ' shipped · ' +
-      clock(time) +
-      ' building · ' +
-      s.stars +
-      ' ★ from your best client ratings</p>' +
-      '<details><summary>Career stats</summary>' +
-      pair('Level ' + (level(s.job) + 1), ranks[level(s.job)]) +
-      pair('Time played', clock(s.playSeconds)) +
-      (s.reviewHits ? pair('Correct reviews', s.reviewHits) : '') +
-      pair('Lifetime lines', fmt(s.total)) +
-      pair('Current speed', short(benchmark() / (2 * keyboard(0))) + '× starting speed') +
-      pair('Base per press', Number(tapSize(s).toPrecision(4)) + ' lines') +
-      (s.phase === 'end' ? '' : pair('Bug risk', pc(risk(s)))) +
-      pair(
-        'Café menu at 2 taps/sec',
-        '24s → ' +
-          (6 / benchmark() < 0.01 ? '&lt;0.01' : fmt(6 / benchmark())) +
-          's',
-      ) +
-      (s.cancelled
-        ? pair('Abandoned work', short(s.cancelled) + ' lines')
-        : '') +
-      pair('Best 3-second average', short(s.peak) + ' lines/s') +
-      pair('Human-written', short(s.total - s.auto - s.ai) + ' lines') +
-      (s.up[2] ? pair('AI prompts', short(s.ai) + ' lines') : '') +
-      (s.up[3] ? pair('Agents', short(s.auto) + ' lines') : '') +
-      (s.products.length || s.passiveCash
-        ? pair('Portfolio income', money(s.passiveCash))
-        : '') +
-      pair('Bug deductions', '$' + fmt(s.lost), 'orange') +
-      '</details><h3>Invoices</h3><div id="archive">' +
-      s.history
-        .slice()
-        .reverse()
-        .map(
-          (r) =>
-            '<details class="entry"><summary>' +
-            projectIcons[r.job] +
-            jobs[r.job].name +
-            (r.repeat ? ' (repeat)' : '') +
-            ' · ' +
-            r.stars +
-            ' ★ · ' +
-            money(r.net) +
-            '<br><small>' +
-            fmt(r.lines ?? jobs[r.job].target) +
-            ' lines · ' +
-            fmt(r.bugs) +
-            ' bugs shipped · ' +
-            clock(r.seconds) +
-            '</small><br><small>' +
-            (r.shippedAt
-              ? new Date(r.shippedAt).toLocaleString()
-              : 'Date unavailable') +
-            '</small></summary>' +
-            billHtml(r) +
-            '</details>',
-        )
-        .join('') +
-      '</div>',
-    true,
-  )
-  on('historyCard', () => showCareerCard(historyScreen))
+on('log', statsScreen)
+function closeToGame() {
   on('ok', s.phase === 'end' ? ending : closeModal)
-  if (s.phase === 'end')
-    dialog.oncancel = (e) => {
-      e.preventDefault()
-      ending()
-    }
+  if (s.phase === 'end') dialog.oncancel = e => {
+    e.preventDefault()
+    ending()
+  }
+}
+
+function statsScreen() {
+  const card = scorecard(s)
+  const rows = s.history.slice().reverse().map(r =>
+    '<details class="entry"><summary>' + projectIcons[r.job] + jobs[r.job].name +
+    (r.repeat ? ' · Replay' : '') + '<small>' + r.stars + '★ · ' + money(r.net) +
+    (r.shippedAt ? ' · ' + new Date(r.shippedAt).toLocaleDateString() : '') +
+    '</small></summary><p>' + fmt(r.lines ?? jobs[r.job].target) + ' lines · ' +
+    fmt(r.bugs) + (r.bugs === 1 ? ' bug' : ' bugs') + ' · ' + clock(r.seconds) +
+    '</p>' + billHtml(r) + '</details>')
+  show(
+    '<section class="statsPanel"><div class="row"><h2>Stats</h2><span>Company value <b class="mint">' +
+    money(card.score) + '</b></span></div>' +
+    '<div class="statGrid">' + careerStats(card).map(([label,value]) =>
+      '<div><small>' + label + '</small><b>' + value + '</b></div>').join('') +
+    '</div></section><h3>Past jobs</h3>' +
+    (rows.length ? rows.slice(0,8).join('') : '<p>Your first invoice will appear here.</p>') +
+    (rows.length > 8 ? '<details class="olderJobs"><summary>Older jobs (' +
+      (rows.length - 8) + ')</summary>' + rows.slice(8).join('') + '</details>' : '') +
+    btn('resetStats', 'Reset progress', 'secondary') +
+    closeBar('ok', btn('historyCard', 'Career card', 'secondary')), true,
+  )
+  on('historyCard', () => showCareerCard(statsScreen))
+  on('resetStats', askReset)
+  closeToGame()
 }
 on('help', showHelp)
 function showHelp() {
   show(
-    '<h2>Workstation</h2><p>Type or tap the keyboard to write lines. Keep typing to fix bugs or select Ship to review your pay.</p>' +
-      '<p>Two presses a second give full output. Short bursts work too. After a pause, your next key does more. The editor multiplies keyboard output. Tests reduce bug risk.</p>' +
-      (lateProjectScale(s) > 0
-        ? '<p>Large batches take extra time to integrate and test. Upgrades still help. Type alongside your team to finish builds and fix bugs sooner.</p>'
-        : '') +
-      '<p>Open bugs reduce pay and cost one star, down to 1★. Each star above the first adds 10% of the base fee. Select your payout for details.</p>' +
-      (s.job
-        ? '<p>On replays, only stars above your record count. Each bug-free release helps your next attempt. Beat your record for ' + (s.synergies.royalties ? 55 : 30) + '% extra pay. The first four different projects you improve each bring equipment discounts one contract closer.</p>'
-        : '') +
-      '<p>Career offers arrive in your Inbox after 32 contracts. Opened offers stay under Inbox → Endings. Continue after the credits to see the others. All 96 projects stay open for replays.</p>' +
-      '<p>Progress ' +
-      (storageOK ? 'saves locally.' : 'cannot be saved in this browser.') +
-      ' Menus pause coding. Your score rewards faster deliveries. Planning and background work count toward time played. Work continues across tabs. Choose Work or press Escape to return. Orange dots flag affordable upgrades, new Studio choices, portfolio alerts, spendable points and unread mail.</p>' +
-      '<div class="row">' +
-      btn('resetHelp', 'Reset progress', 'secondary') +
-      btn('ok', 'Got it') +
-      '</div><small id="gameVersion"></small>',
-    true,
+    '<h2 id="howToPlay">How to play</h2>' +
+    '<p><b class="mint">Type or tap</b> to write code. Keep going to fix bugs.</p>' +
+    '<p><b class="mint">Ship</b> to check your pay. Confirm to get paid.</p>' +
+    '<p><b class="mint">Buy upgrades</b> to work faster. Check your Inbox for client requests.</p>' +
+    (s.job ? '<p><b class="mint">Replay a job</b> for cash. Beat your record for more stars.</p>' : '') +
+    '<small>' + (storageOK ? 'Progress saves automatically in this browser.' :
+      'This browser can’t save your progress.') + '</small>' + closeBar(), true,
   )
-  $('gameVersion').textContent = 'Lines of Work · ' + (gameVersion ? 'v' + gameVersion : 'Development build')
-  on('resetHelp', askReset)
-  on('ok', s.phase === 'end' ? ending : closeModal)
-  if (s.phase === 'end')
-    dialog.oncancel = (e) => {
-      e.preventDefault()
-      ending()
-    }
+  closeToGame()
 }
 on('sound', () => {
   sound = !sound

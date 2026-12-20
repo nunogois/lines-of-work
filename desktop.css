@@ -472,16 +472,6 @@ dialog .small {
   height: 8px;
   margin-left: 10px;
 }
-.historyHead {
-  position: sticky;
-  top: -1px;
-  background: #183033;
-  padding: 4px 0;
-  z-index: 1;
-}
-#modal:has(.historyHead) {
-  padding-top: 2px;
-}
 @media (max-width: 1050px) {
   #performance {
     display: flex;
@@ -1328,11 +1318,6 @@ dialog .small {
   padding-inline: min(2vw, 4%);
   font: clamp(12px, calc(var(--crt-width) * 0.021), 18px)/1.35 monospace;
 }
-#modal:has(#repeatList) .historyHead {
-  padding: 0.75em 0;
-  display: grid;
-  gap: 0.6em;
-}
 #modal:has(#repeatList) .row {
   flex-wrap: nowrap;
 }
@@ -1957,9 +1942,6 @@ dialog .small {
 #modal .briefHead h2 {
   font-size: 1.13em;
 }
-#modal .briefHead button {
-  flex: none;
-}
 #modal .choice {
   font-size: clamp(12px, 1.8vh, 17px);
 }
@@ -1987,9 +1969,6 @@ dialog .small {
   .choiceOutcome {
     flex-direction: column;
     align-items: flex-end;
-  }
-  #modal .briefHead button {
-    padding: 5px;
   }
 }
 
@@ -2198,32 +2177,6 @@ dialog .small {
     flex: 1;
   }
 }
-#modal .scorecard {
-  margin: 0.75em 0;
-  padding: 0.75em;
-  border: 1px solid #477f69;
-  background: #12302e;
-  border-radius: 6px;
-  font-size: 0.94em;
-}
-#modal .scorecard .row:first-child {
-  font-weight: bold;
-  font-size: 1.08em;
-}
-#modal .scorecard progress {
-  width: 100%;
-  height: 0.65em;
-  accent-color: #90edbc;
-  margin: 0.25em 0 0.45em;
-}
-#modal .scorecard summary {
-  cursor: pointer;
-  color: #a6eacc;
-  margin-top: 0.4em;
-}
-#modal .scorecard details {
-  font-size: 0.92em;
-}
 #combos {
   margin: .4em 0 .65em;
   font-size: .88em;
@@ -2394,7 +2347,6 @@ dialog .small {
 #inbox .endingLetter span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #inbox .endingLetter .projectIcon { margin: 0; width: 1.65em; height: 1.65em; }
 #endingArchive summary { color: var(--mint); cursor: pointer; }
-#endingTally { color: #a4c8bd; }
 #inbox .endingLetter small {
   display: block;
   margin-top: .2em;
@@ -2409,8 +2361,6 @@ dialog .small {
 #inbox .endingLetter:hover { background: #254c46; }
 #modal .endingActions { flex-wrap: wrap; gap: .5em; }
 #modal .credits { margin-block: .9em; }
-#careerProgress { margin: .6em 0; }
-#careerProgress summary { cursor: pointer; }
 #perfectProjects {
   border-top: 1px solid var(--rail);
   margin-top: .25em;
@@ -2480,4 +2430,68 @@ dialog .small {
 #modal .careerCard .row { flex-wrap: wrap; gap: .35em; }
 #modal .careerCard .small { padding: .5em .7em; }
 #cardDownload { text-decoration: none; display: inline-block; cursor: pointer; }
-#endingCard, #historyCard { margin: .45em 0; }
+#endingCard { margin: .45em 0; }
+#crt h1 { display: flex; align-items: center; }
+#brandName svg { display: block; width: clamp(95px, 17cqw, 190px); }
+#modal[open]:has(> .dialogFoot) {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding-bottom: 0;
+}
+#modal:has(> .dialogFoot) > * { flex: none; }
+.dialogFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .55em;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: .5em 0;
+  background: #142a2d;
+  border-top: 1px solid #335054;
+}
+#modal .dialogFoot .small {
+  min-width: 6.2em;
+  padding: .55em .85em;
+}
+#modal .dialogFoot .secondary {
+  color: #e5f4dd;
+  background: #21403f;
+  border: 1px solid #598d7f;
+}
+#modal .dialogFoot .secondary:is(:hover, :focus-visible) { background: #326159; }
+#modal:has(.statsPanel) { padding-top: .5em; }
+.statsPanel {
+  padding: .45em .65em;
+  border: 1px solid #477f69;
+  background: #12302e;
+  border-radius: 6px;
+}
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: .4em;
+  margin-top: .5em;
+}
+.statGrid small, #modal .entry summary small { display: block; color: #b7d3cb; }
+.statGrid small { white-space: nowrap; }
+#modal .entry summary small { margin: .25em 0 0 3em; }
+#modal .entry summary, .olderJobs > summary { cursor: pointer; padding: .45em 0; }
+#modal .entry { border-top: 1px solid #385358; padding: 0; }
+#modal .olderJobs > summary { color: var(--mint); }
+#modal #resetStats { margin: 1.4em 0; background: transparent; border: 1px solid #915953; color: #ffb79b; }
+#modal:has(.statsPanel) h3 { margin: .5em 0 .25em; font-size: 1em; }
+#modal .statsPanel .row span { font-size: .92em; }
+#modal:has(#howToPlay) p { font-size: 1em; margin: .55em 0; }
+#modal:has(#howToPlay) small { margin-bottom: .65em; }
+#modal:has(.statsPanel) .dialogFoot { justify-content: space-between; }
+@media (max-width: 520px) {
+  #modal:has(.statsPanel) { padding: .35em .6em 0; }
+  .statsPanel h2 { font-size: 1.15em; }
+  .statGrid { margin-top: .25em; }
+}
+#modal:has(#repeatList) h2 { margin: .55em 0; }
+#modal:has(.dialogFoot) { scroll-padding-bottom: 4em; }
