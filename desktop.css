@@ -1956,6 +1956,7 @@ dialog .small {
   color: #b4d2c6;
 }
 #modal .mailMessage {
+  white-space: pre-line;
   line-height: 1.55;
   max-width: 62ch;
 }
@@ -2479,11 +2480,11 @@ dialog .small {
 .statGrid small, #modal .entry summary small { display: block; color: #b7d3cb; }
 .statGrid small { white-space: nowrap; }
 #modal .entry summary small { margin: .25em 0 0 3em; }
-#modal .entry summary, .olderJobs > summary { cursor: pointer; padding: .45em 0; }
+#modal .entry summary, #pastJobs > summary { cursor: pointer; padding: .45em 0; }
 #modal .entry { border-top: 1px solid #385358; padding: 0; }
-#modal .olderJobs > summary { color: var(--mint); }
-#modal #resetStats { margin: 1.4em 0; background: transparent; border: 1px solid #915953; color: #ffb79b; }
-#modal:has(.statsPanel) h3 { margin: .5em 0 .25em; font-size: 1em; }
+#modal #pastJobs > summary { color: var(--mint); }
+#modal #resetStats { align-self: flex-start; margin: .55em 0; background: transparent; border: 1px solid #915953; color: #ffb79b; }
+#pastJobs { margin-top: .35em; }
 #modal .statsPanel .row span { font-size: .92em; }
 #modal:has(#howToPlay) p { font-size: 1em; margin: .55em 0; }
 #modal:has(#howToPlay) small { margin-bottom: .65em; }
@@ -2495,3 +2496,17 @@ dialog .small {
 }
 #modal:has(#repeatList) h2 { margin: .55em 0; }
 #modal:has(.dialogFoot) { scroll-padding-bottom: 4em; }
+@media (max-width: 520px) {
+  #modal:has(.statsPanel) #pastJobs { margin-top: 0; }
+  #modal #resetStats { margin: .15em 0; padding-block: .45em; }
+}
+
+.trim .model { user-select: none; touch-action: manipulation; }
+.trim .exitPreview {
+  background: #40374b;
+  color: #ffebc4;
+  padding: 0 .65em;
+  border: none;
+  border-radius: .3em;
+  cursor: pointer;
+}

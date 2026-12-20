@@ -660,7 +660,7 @@ function skillTree() {
 function letter(id, subject, body, read = false) {
   const existing = s.letters.find(m => m.id === id)
   if (!existing) s.letters.unshift({ id, subject, body, read })
-  else if (['afterparty', 'mastery', 'servers'].includes(id)) existing.body = body
+  else if (['afterparty', 'mastery', 'servers', 'practice'].includes(id)) existing.body = body
 }
 function comboText(combo) {
   if (combo.id !== 'stack') return combo.bonus
@@ -765,7 +765,11 @@ function mailroom() {
     letter(
       'practice',
       'Client · Just one tiny change',
-      'Ship without bugs to improve your next attempt. Only stars above your best count. The café would like to know if the menu could also take bookings, manage payroll and do Saturdays.',
+      (s.history[0]?.bugs
+        ? 'Thanks for the menu! We did spot a few bugs. One of them ordered soup.'
+        : 'Great job! The menu works perfectly. Keep it up!') +
+      '\n\nCome back anytime to improve it. We’ll pay you again and raise our rating if it’s better.' +
+      '\n\nWhile you’re here, could the menu also take bookings, manage payroll and work Saturdays?',
     )
   if (points(s))
     letter(
@@ -1422,6 +1426,12 @@ const customerVoices = [
   ],
 ]
 function customerFeedback(report, random = Math.random) {
+  if (report.job === 1 && !report.repeat) {
+    letter('shelterFlags', 'Cat Shelter · Feature flags',
+      'Thanks for adding feature flags! Being able to switch features on and off without calling you really does unleash our potential.')
+    s.lastFeedback = s.history.length
+    return
+  }
   const release = s.history.length
   if (release < 2 || release - (s.lastFeedback ?? -4) < 4 || random() >= 0.15)
     return

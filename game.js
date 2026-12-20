@@ -1,7 +1,63 @@
 // The model plate follows the installed release, independently of the save format.
 const gameVersion = new URL(document.currentScript.src).searchParams.get('v')
 const $ = (id) => document.getElementById(id)
-document.querySelector('.trim .model').textContent = 'LW–' + (gameVersion || 'DEV')
+// A separate page load keeps preview state out of the live career, even on pagehide.
+const endgamePreview = new URL(location.href).searchParams.get('preview') === 'endgame'
+function switchPreview(enabled) {
+  const url = new URL(location.href)
+  if (enabled) url.searchParams.set('preview', 'endgame')
+  else url.searchParams.delete('preview')
+  location.replace(url.href)
+}
+
+function setupModelPlate() {
+  const plate = document.querySelector('.trim .model')
+  if (endgamePreview) {
+    const exit = document.createElement('button')
+    exit.className = 'model exitPreview'
+    exit.textContent = 'Exit preview'
+    exit.onclick = () => switchPreview(false)
+    plate.replaceWith(exit)
+    return
+  }
+  plate.textContent = 'LW–' + (gameVersion || 'DEV')
+  let taps = 0, last = 0
+  plate.addEventListener('click', () => {
+    const now = performance.now()
+    if (now - last > 1000) taps = 0
+    last = now
+    if (++taps === 7) switchPreview(true)
+  })
+}
+
+// Build real invoices and project records so the rest of the game remains playable.
+function previewCareer() {
+  const demo = initial()
+  const random = () => .5
+  demo.up = unlock.map(levels => levels.length)
+  demo.perks = research.map(item => item.cost.length)
+  demo.skills.fill(4)
+  demo.crew = Array.from({length: demo.up[4]}, (_, i) => recruit(i, i % 2))
+  demo.staff[0] = demo.crew.length
+  for (const [id, job] of jobs.entries()) {
+    if (id) start(demo, id, random)
+    demo.seconds = 18 + id % 17
+    demo.playSeconds += demo.seconds + 8
+    write(demo, job.target, id >= 32 ? ['team','auto','ai',null][id % 4] : null, random, 0)
+    if (id === jobs.length - 1) demo.orderResults = [
+      {choice: 1, fixed: 0, feeChange: 0}, {choice: 1, fixed: 0, feeChange: 0},
+    ]
+    demo.license = id >= jobs.length - 4 && id < jobs.length - 1
+    ship(demo, id % 3, random)
+  }
+  demo.headline = null
+  maintain(demo, jobs.length * 10 * botInterval(demo))
+  demo.badges = badgeList(demo).filter(([earned]) => earned).map(([,name]) => name)
+  demo.invitations = endings(demo)
+  return demo
+}
+
+setupModelPlate()
 $('brandName').innerHTML = brandWordmark()
 const paths = [
   'M4 4h16v13H4z M8 21h8 M12 17v4 M9 9v1 M15 9v1 M10 13h4',
@@ -146,7 +202,8 @@ let awaySince = 0,
   storageOK = true
 try {
   const data = JSON.parse(localStorage.getItem(key))
-  if (data) {
+  if (endgamePreview) sound = data?.sound ?? true
+  else if (data) {
     s = { ...initial(), ...data.s }
     delete s.rules
     delete s.rushFloor
@@ -202,7 +259,12 @@ try {
 } catch {
   storageOK = false
 }
+if (endgamePreview) s = previewCareer()
 function save() {
+  if (endgamePreview) {
+    dirty = false
+    return
+  }
   try {
     localStorage.setItem(key, JSON.stringify({ s, sound, awaySince }))
     dirty = false
@@ -1773,7 +1835,19 @@ function restart(endingLog) {
 // A tiny stage in the monitor. All positions are whole pixels, including the dance steps.
 function curtainCall(id) {
   const stage = $('curtain')
-  const ctx = stage.getContext('2d')
+  const draw = endingScene(stage.getContext('2d'), id)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let frame = 0
+  function paint() {
+    if (!stage.isConnected) return
+    draw(frame++)
+    if (!reduced) setTimeout(paint, 155)
+  }
+  paint()
+}
+
+// The credits animate this scene. The souvenir card captures one fixed pose.
+function endingScene(ctx, id) {
   const ink = '#17182f', gold = '#ffdb77', mint = '#85ffcb', pink = '#ff829a', sky = '#84dafa'
   const palette = [mint, pink, gold, sky, '#bea0ff']
   const rect = (x,y,w,h,color) => {
@@ -1830,19 +1904,17 @@ function curtainCall(id) {
   }
   const boat = id === 'acquired', solo = id === 'independent'
   const orbit = id === 'replaced', cafe = id === 'homecoming'
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  let frame = 0
-  function paint() {
-    if (!stage.isConnected) return
-    const t = frame++
+  return function draw(t) {
     rect(0,0,240,64,ink)
     if (boat || solo) {
-      ;['#784f83','#bb6784','#fa917a','#ffbd75'].forEach((c,i) => rect(0,10*i,240,10,c))
-      disk(57,31,15,'#fff2ab')
+      const skyBands = boat ? ['#784f83','#bb6784','#fa917a','#ffbd75'] :
+        ['#328fc8','#52b9da','#7edcda','#b4eedc']
+      skyBands.forEach((c,i) => rect(0,10*i,240,10,c))
+      disk(boat ? 57 : 174,boat ? 31 : 17,boat ? 15 : 10,'#fff2ab')
       rect(0,39,240,25,'#256187')
       for (let i=0;i<50;i++) {
         const x = (i*37+t)%240
-        rect(x,39+i*13%25,3+i%11,1,Math.abs(x-55)<19 ? gold : '#62a6b0')
+        rect(x,39+i*13%25,3+i%11,1,Math.abs(x-(boat ? 57 : 174))<19 ? gold : '#62a6b0')
       }
       if (boat) {
         const y = 44 + (t%6<3 ? 0 : 1)
@@ -1852,6 +1924,16 @@ function curtainCall(id) {
         guest(108,y-2,0,false,Math.floor(t/3))
         duck(180,51+t%2)
       } else {
+        rect(0,57,240,7,'#ffdb98')
+        for (const x of [36,206]) {
+          rect(x,18,4,42,'#894552')
+          for (let i=0;i<18;i++) {
+            for (const d of [-1,1]) {
+              rect(x+d*i,10+Math.floor(i*i/22),5,4,'#18645a')
+              rect(x+d*i,15+Math.floor(i*i/38),4,4,'#249874')
+            }
+          }
+        }
         rect(75,48,90,16,'#e99863')
         rect(68,45,104,4,gold)
         guest(118,44,1,false,Math.floor(t/2))
@@ -1880,21 +1962,47 @@ function curtainCall(id) {
           rect(12*i,y,11,51-y,'#383361')
           for(let j=y+2;j<48;j+=5) rect(12*i+2,j,6,2,palette[(j+i)%5])
         }
+        if (id === 'executive') {
+          // Floor-to-ceiling windows, a desk and a very short meeting.
+          for (let x=18;x<240;x+=40) rect(x,0,3,51,ink)
+          rect(0,16,240,2,ink)
+          rect(0,45,240,6,'#75516a')
+          rect(17,37,52,4,'#ffc079')
+          for (const x of [21,62]) rect(x,41,3,10,'#874754')
+          rect(38,30,3,7,ink)
+          rect(29,21,21,13,ink)
+          rect(31,23,17,9,'#52b9ae')
+          rect(33,25,10,1,mint)
+          rect(33,28,6,1,mint)
+          rect(178,26,32,14,'#5b4359')
+          rect(175,36,38,10,'#a85e69')
+          for (const x of [178,207]) rect(x,46,3,5,ink)
+        } else {
+          for (const x of [25,75,165,215]) {
+            rect(x,0,2,49,x<120 ? pink : sky)
+            rect(x-4,9,10,2,mint)
+          }
+        }
       }
       rect(0,51,240,13,'#392942')
       for(let i=0;i<16;i++) rect(i*15,51,14,2,palette[(i+Math.floor(t/3))%5])
       const count = cafe ? 10 : orbit ? 8 : id === 'singularity' ? 5 : 3
       for(let i=0;i<count;i++) {
-        const x = 120+(2*i-count+1)*11
+        const x = 120+(2*i-count+1)*11 + (cafe ? (i<5 ? -7 : 7) : 0)
         guest(x,50+i%2*7,i,id === 'singularity' ? i!==2 : (cafe || orbit) && i%3===1,t)
       }
-      if (cafe) duck(120,62-t%3)
+      if (cafe) {
+        const y = 62-t%3
+        duck(120,y)
+        rect(118,y-15,11,8,ink)
+        rect(119,y-11,9,3,'#ffb328')
+        for (const x of [119,123,127]) rect(x,y-14,1,4,gold)
+        rect(123,y-10,1,2,pink)
+      }
       if (orbit || cafe) for(let i=0;i<(cafe ? 44 : 22);i++)
         rect((i*71+t)%240,(i*17+t*2)%48,2,3,palette[i%5])
     }
-    if (!reduced) setTimeout(paint, 155)
   }
-  paint()
 }
 
 function celebrateMastery() {
@@ -1950,10 +2058,10 @@ function careerTitle(card) {
 }
 
 // Draw at export resolution. No screenshots, external assets or player data leave the device.
-function careerPicture(card, title, stats) {
+function careerPicture(card, title, stats, route) {
   const canvas = document.createElement('canvas')
   canvas.width = 1200
-  canvas.height = 720
+  canvas.height = route ? 960 : 720
   const ctx = canvas.getContext('2d')
   const ink = '#15182c', mint = '#87f6c6', gold = '#ffdb78', white = '#fff3d7'
   const rect = (x,y,w,h,c) => {
@@ -1966,25 +2074,52 @@ function careerPicture(card, title, stats) {
     ctx.fillStyle = color
     ctx.fillText(value,x*6,y*6,limit*6)
   }
-  rect(0,0,200,120,ink)
-  rect(2,2,196,116,mint)
-  rect(3,3,194,114,ink)
-  ;['#352951','#513463','#8a4877','#d26578','#fe976d'].forEach((c,i) => rect(3,3+i*8,194,8,c))
-  for (let i=0;i<31;i++) rect(5+i*43%190,5+i*7%22,1,1,'#ffecbe')
-  for (let y=-13;y<=13;y++) {
-    const r = Math.floor(Math.sqrt(169-y*y))
-    if (y<4 || y%3) rect(155-r,24+y,2*r+1,1,gold)
+  const height = canvas.height / 6
+  rect(0,0,200,height,ink)
+  rect(2,2,196,height-4,route === 'homecoming' ? gold : mint)
+  rect(3,3,194,height-6,ink)
+  if (route) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(18,144,1164,320)
+    ctx.clip()
+    ctx.translate(0,144)
+    ctx.scale(5,5)
+    endingScene(ctx,route)(3)
+    ctx.restore()
+    const icon = document.createElement('template')
+    icon.innerHTML = endingIcons[route]
+    const path = icon.content.querySelector('path')
+    ctx.save()
+    ctx.translate(592,44)
+    ctx.scale(6,6)
+    ctx.fillStyle = path.getAttribute('fill')
+    ctx.fill(new Path2D(path.getAttribute('d')))
+    ctx.restore()
+    text(stories[route].title,111,14,39,white,'left',81)
+  } else {
+    ;['#352951','#513463','#8a4877','#d26578','#fe976d'].forEach((c,i) => rect(3,3+i*8,194,8,c))
+    for (let i=0;i<31;i++) rect(5+i*43%190,5+i*7%22,1,1,'#ffecbe')
+    for (let y=-13;y<=13;y++) {
+      const r = Math.floor(Math.sqrt(169-y*y))
+      if (y<4 || y%3) rect(155-r,24+y,2*r+1,1,gold)
+    }
+    for (let x=3; x<197; x+=9) {
+      const y = x >= 156 && x <= 183 ? 20 : 24 + x*13%14
+      rect(x,y,Math.min(11,197-x),44-y,'#302840')
+      if (x%4 === 0) rect(x+4,y-5,1,5,ink)
+      for (let j=y+2;j<40;j+=4)
+        for (let k=1;k<8;k+=3)
+          if ((j+x+k)%5 && x+k<196 && !(x+k>=164 && x+k<=183 && j>=27)) rect(x+k,j,2,2,(j+k)%3 ? '#986693' : gold)
+    }
+    rect(3,42,194,4,ink)
+    rect(9,8,111,19,ink)
   }
-  for (let x=3; x<197; x+=9) {
-    const y = x >= 156 && x <= 183 ? 20 : 24 + x*13%14
-    rect(x,y,Math.min(11,197-x),44-y,'#302840')
-    if (x%4 === 0) rect(x+4,y-5,1,5,ink)
-    for (let j=y+2;j<40;j+=4)
-      for (let k=1;k<8;k+=3)
-        if ((j+x+k)%5 && x+k<196 && !(x+k>=164 && x+k<=183 && j>=27)) rect(x+k,j,2,2,(j+k)%3 ? '#986693' : gold)
+  ctx.save()
+  if (route) {
+    ctx.translate(0,2)
+    ctx.scale(.8,.7)
   }
-  rect(3,42,194,4,ink)
-  rect(9,8,111,19,ink)
   ctx.save()
   ctx.translate(66,60)
   ctx.scale(5.5,5.5)
@@ -2003,19 +2138,23 @@ function careerPicture(card, title, stats) {
   ctx.fillStyle = '#ffae78'
   ctx.fill(new Path2D(brandLetters('WORK').path))
   ctx.restore()
-  // Duck on the roof, with a crown for a complete career.
-  const pixels = [
-    '      ######     ','     #yyyyyy#    ','     #yyyyky#    ',
-    '     #yyyyyyyooo ',' #    #yyyyy#    ',' #y####yyyy#     ',
-    ' #yyyyyyyyyy#    ','  #yoooooyyy#    ','   #yyyyyyy#     ','    #######      ',
-  ]
-  function stamp(rows,x,y) {
-    rows.forEach((row,j) => [...row].forEach((v,i) => {
-      if (v !== ' ') rect(x+i,y+j,1,1,({'#':ink,y:gold,k:ink,o:'#ff864e'})[v])
-    }))
+  ctx.restore()
+  if (route) ctx.translate(0,240)
+  else {
+    // Duck on the roof, with a crown for a complete career.
+    const pixels = [
+      '      ######     ','     #yyyyyy#    ','     #yyyyky#    ',
+      '     #yyyyyyyooo ',' #    #yyyyy#    ',' #y####yyyy#     ',
+      ' #yyyyyyyyyy#    ','  #yoooooyyy#    ','   #yyyyyyy#     ','    #######      ',
+    ]
+    function stamp(rows,x,y) {
+      rows.forEach((row,j) => [...row].forEach((v,i) => {
+        if (v !== ' ') rect(x+i,y+j,1,1,({'#':ink,y:gold,k:ink,o:'#ff864e'})[v])
+      }))
+    }
+    stamp(pixels,166,33)
+    if (card.completion === 100) stamp(['y  y  y','yy y yy','yyyyyyy','ooooooo'],171,29)
   }
-  stamp(pixels,166,33)
-  if (card.completion === 100) stamp(['y  y  y','yy y yy','yyyyyyy','ooooooo'],171,29)
   text(title,100,56,49,white,'center')
   text('COMPANY VALUE',100,65,29,mint,'center')
   text('$' + fmt(card.score),100,78,78,gold,'center')
@@ -2039,15 +2178,19 @@ function careerStats(card, credits = false) {
 function showCareerCard(back) {
   const card = scorecard(s)
   const title = careerTitle(card)
-  const stats = careerStats(card, back === ending)
-  const canvas = careerPicture(card,title,stats)
+  const route = back === ending ? s.ending : null
+  const stats = careerStats(card, !!route)
+  const canvas = careerPicture(card,title,stats,route)
+  const suffix = route ? '-' + stories[route].title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'') : ''
+  const filename = 'lines-of-work' + suffix + '.png'
   show('<section class="careerCard" aria-label="Career card"><div class="row">' +
     btn('cardBack','Back','secondary') +
     '<button class="small secondary" id="cardShare" hidden>Share</button>' +
-    '<a class="small primary" id="cardDownload" download="lines-of-work.png">Save PNG</a></div>' +
+    '<a class="small primary" id="cardDownload" download>Save PNG</a></div>' +
     '<small role="status" id="cardStatus"></small><img id="cardPreview"></section>')
   const preview = $('cardPreview')
-  preview.alt = title + ' · Company value $' + fmt(card.score) + ' · ' +
+  $('cardDownload').download = filename
+  preview.alt = (route ? stories[route].title + ' · ' : '') + title + ' · Company value $' + fmt(card.score) + ' · ' +
     stats.map(([label,value]) => label + ' ' + value).join(' · ')
   preview.src = $('cardDownload').href = canvas.toDataURL('image/png')
   on('cardBack',back)
@@ -2055,7 +2198,7 @@ function showCareerCard(back) {
   if (!navigator.share || !navigator.canShare) return
   canvas.toBlob(blob => {
     if (!blob || !preview.isConnected) return
-    const data = {title: 'Lines of Work', files:[new File([blob],'lines-of-work.png',{type:'image/png'})]}
+    const data = {title: 'Lines of Work', files:[new File([blob],filename,{type:'image/png'})]}
     if (!navigator.canShare(data)) return
     $('cardShare').hidden = false
     on('cardShare', async () => {
@@ -2155,15 +2298,13 @@ function statsScreen() {
     money(card.score) + '</b></span></div>' +
     '<div class="statGrid">' + careerStats(card).map(([label,value]) =>
       '<div><small>' + label + '</small><b>' + value + '</b></div>').join('') +
-    '</div></section><h3>Past jobs</h3>' +
-    (rows.length ? rows.slice(0,8).join('') : '<p>Your first invoice will appear here.</p>') +
-    (rows.length > 8 ? '<details class="olderJobs"><summary>Older jobs (' +
-      (rows.length - 8) + ')</summary>' + rows.slice(8).join('') + '</details>' : '') +
-    btn('resetStats', 'Reset progress', 'secondary') +
+    '</div></section><details id="pastJobs"><summary>Past jobs (' + fmt(rows.length) + ')</summary>' +
+    (rows.join('') || '<p>Your first invoice will appear here.</p>') + '</details>' +
+    btn('resetStats', endgamePreview ? 'Exit preview' : 'Reset progress', 'secondary') +
     closeBar('ok', btn('historyCard', 'Career card', 'secondary')), true,
   )
   on('historyCard', () => showCareerCard(statsScreen))
-  on('resetStats', askReset)
+  on('resetStats', endgamePreview ? () => switchPreview(false) : askReset)
   closeToGame()
 }
 on('help', showHelp)
@@ -2174,7 +2315,7 @@ function showHelp() {
     '<p><b class="mint">Ship</b> to check your pay. Confirm to get paid.</p>' +
     '<p><b class="mint">Buy upgrades</b> to work faster. Check your Inbox for client requests.</p>' +
     (s.job ? '<p><b class="mint">Replay a job</b> for cash. Beat your record for more stars.</p>' : '') +
-    '<small>' + (storageOK ? 'Progress saves automatically in this browser.' :
+    '<small>' + (endgamePreview ? 'Preview mode. Changes won’t be saved.' : storageOK ? 'Progress saves automatically in this browser.' :
       'This browser can’t save your progress.') + '</small>' + closeBar(), true,
   )
   closeToGame()
@@ -2270,5 +2411,6 @@ render()
 if (!s.taps && !s.total && !s.job && !s.history.length && s.phase === 'build') showTitle()
 if (s.promoted != null) promotion(s.promoted)
 if (s.phase === 'end') ending()
+if (endgamePreview) $('next').click()
 
 new ResizeObserver(room).observe(document.querySelector('.station'))
