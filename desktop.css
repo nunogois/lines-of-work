@@ -189,7 +189,7 @@ main .station {
   background: var(--mint);
   border-color: var(--mint);
 }
-#dock button.notify:not(.selected):after {
+#dock button:is(.notify, .newTab):not(.selected):after {
   content: '';
   position: absolute;
   top: -3px;
@@ -2127,17 +2127,33 @@ dialog .small {
   border-radius: 6px;
   animation: unlock 3.6s both;
 }
+@keyframes requestFade {
+  0%, 100% { opacity: 0; }
+  5%, 90% { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #requests button { animation-name: requestFade; }
+}
 #requests button {
   pointer-events: auto;
-  border-color: #95dafa;
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.35em 0.7em;
+  min-height: 32px;
+  color: #b6e5ff;
+  border-color: #77bada;
+  font-size: clamp(12px, 1.8cqw, 16px);
+  white-space: nowrap;
+}
+#requests svg {
+  width: 1.25em;
+  height: 1.25em;
 }
 .corner small {
   display: block;
   color: #ffca84;
   margin-bottom: 0.2em;
-}
-#requests small {
-  color: #95dafa;
 }
 .corner b {
   display: block;
@@ -2216,7 +2232,6 @@ dialog .small {
   line-height: 1.35;
 }
 #modal .comboMail #message { font-size: .92em; }
-#modal .comboMail small { color: #b5cbc5; }
 #studio .assignments button:disabled {
   opacity: .48;
   cursor: default;

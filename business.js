@@ -458,7 +458,7 @@ function endingMail() {
     s.invitations.push(...fresh)
     save()
     if (tab !== 4 || $('apps').hidden)
-      corner('requests', 'New ending in Inbox', stories[fresh.at(-1)].subject,
+      corner('requests', 'New ending', stories[fresh.at(-1)].subject,
         () => {
           if (tab !== 4 || $('apps').hidden) $('tabs').children[4].click()
         })
@@ -647,9 +647,11 @@ function letter(id, subject, body, read = false) {
   else if (['afterparty', 'mastery', 'servers', 'practice', 'rights', 'firstBuyer', 'firstLoss', 'review'].includes(id)) existing.body = body
 }
 function comboText(combo) {
-  if (combo.id !== 'stack') return combo.bonus
-  const boost = stackBonus(s)
-  return boost ? 'Your studio writes ' + pc(boost) + ' more code.' : 'Currently inactive.'
+  if (combo.id === 'stack' || combo.id === 'relay') {
+    const boost = combo.id === 'stack' ? stackBonus(s) : relayBonus(s)
+    return boost ? '+' + pc(boost) + ' coding and fixing speed.' : 'Currently inactive.'
+  }
+  return combo.bonus
 }
 function synergyMail() {
   const next = nextCombo(s)
@@ -864,7 +866,7 @@ function mailroom() {
         show(
           '<div class="briefHead"><h2 id="subject"></h2></div>' +
           (combo ? '<div class="comboMail"><p class="mint">' + comboText(combo) +
-            '</p>' + (combo.id === 'stack' ? '' : '<small>' + combo.parts + '</small>') + '</div>' : '') +
+            '</p></div>' : '') +
           '<p class="mailMessage" id="message"></p>' + closeBar(), true,
         )
         $('subject').textContent = unlocked
@@ -916,12 +918,22 @@ function achievements() {
 // One transient message per corner. A new request replaces an expired one.
 function corner(id, label, subject, action) {
   const card = document.createElement(action ? 'button' : 'div')
-  const heading = document.createElement('small')
-  heading.textContent = label
-  const text = document.createElement('b')
-  text.textContent = subject
-  card.append(heading, text)
-  if (action) card.onclick = action
+  if (id === 'requests') {
+    const envelope = $('tabs').children[4].querySelector('svg')
+    if (envelope) card.append(envelope.cloneNode(true))
+    card.append(label)
+    card.setAttribute('aria-label', label + ' · ' + subject)
+  } else {
+    const heading = document.createElement('small')
+    heading.textContent = label
+    const text = document.createElement('b')
+    text.textContent = subject
+    card.append(heading, text)
+  }
+  if (action) card.onclick = () => {
+    card.remove()
+    action()
+  }
   $(id).replaceChildren(card)
   setTimeout(() => card.remove(), 3600)
 }

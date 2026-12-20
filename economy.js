@@ -269,7 +269,6 @@ const combos = [
   {
     id: 'duck',
     name: 'Duck-driven development',
-    parts: 'Rubber duck Lv 3 + Test suite Lv 5',
     ready: (s) => s.perks[0] >= 3 && s.up[1] >= 5,
     body: 'You fixed it halfway through explaining it to the duck. We’ve promoted the duck to Principal Engineer.',
     bonus: 'The last three bugs take half the work to fix.',
@@ -277,7 +276,6 @@ const combos = [
   {
     id: 'macro',
     name: 'Keyboard shortcuts',
-    parts: 'Macro pad Lv 2 + Code editor Lv 3',
     ready: (s) => s.perks[7] >= 2 && s.up[5] >= 3,
     body: 'One key now does the work of five. We’re telling payroll it still takes five.',
     bonus: 'Macro presses write 5× lines instead of 4×.',
@@ -285,7 +283,6 @@ const combos = [
   {
     id: 'pair',
     name: 'Pair programming',
-    parts: 'Two developers + Profiler Lv 3',
     ready: (s) => s.up[4] >= 2 && s.up[6] >= 3,
     body: 'The tester leaned over and said “There.” The developer said “Oh.” That used to take eleven emails.',
     bonus: 'Engineering works 10% faster while someone is assigned to Quality.',
@@ -293,7 +290,6 @@ const combos = [
   {
     id: 'rush',
     name: 'Expedited paperwork',
-    parts: 'Verbose mode Lv 2 + Build servers Lv 2',
     ready: (s) => s.perks[2] >= 2 && s.up[7] >= 2,
     body: 'Your servers now generate the rush invoice before the client finishes typing “quick question”. Finance has asked for a demo.',
     bonus:
@@ -302,7 +298,6 @@ const combos = [
   {
     id: 'bot',
     name: 'Night shift',
-    parts: 'Maintenance bot Lv 1 + Coding agents Lv 2',
     ready: (s) => s.perks[8] >= 1 && s.up[3] >= 2,
     body: 'The bot opened a ticket. An agent closed it as a duplicate of the ticket the bot opened yesterday. Both have hit their targets.',
     bonus: 'Background repeats take 20% less time.',
@@ -310,15 +305,12 @@ const combos = [
   {
     id: 'relay',
     name: 'No silos',
-    parts: 'All four specializations + Engineering and Quality staff',
     ready: (s) => s.skills.every(Boolean) && s.staff[0] && s.staff[1],
     body: 'Sales asked the team how long it would take before telling the client. We’ve checked the calendar. This is a first.',
-    bonus: 'Keep all four branches and staff Engineering and Quality for +18% output and fixing speed. Staff every role for +50% instead.',
   },
   {
     id: 'royalties',
     name: 'Paid twice',
-    parts: 'Three portfolio apps + Client relations',
     ready: (s) => s.products.length >= 3 && s.policy[2],
     body: 'The client wants to license the feature they already paid us to build. Legal has asked us to stop smiling on calls.',
     bonus: 'Beat your best for an extra 25% of base pay. Each online app adds 4% output, up to 20%.',
@@ -326,19 +318,16 @@ const combos = [
   {
     id: 'reference',
     name: 'Reference implementation',
-    parts: 'Speed, Quality and Business + a new personal best on a clean repeat',
     ready: (s) => s.skills[0] && s.skills[1] && s.skills[2] && improvedRepeat(s),
     body: 'Remember that custom feature we promised only one client would ever have? We’ve sold it to both of their competitors.',
-    bonus: 'With all three branches, beat your best on a bug-free repeat for +75% output on the very next job if it’s new.',
+    bonus: 'A new bug-free personal best gives +75% output if your next job is a new contract.',
   },
   {
     id: 'stack',
     name: 'Full stack',
-    parts: 'An improved repeat, a live app and points in Speed, Quality and Business',
     ready: (s) => s.skills[0] && s.skills[1] && s.skills[2] &&
       s.products.some(p => !p.outage) && s.history.some(r => r.repeat && r.earnedStars),
     body: 'Someone followed the setup guide on a brand-new laptop. It worked. We’ve asked them to try again while we watch.',
-    bonus: 'Keep those three branches and a live app for +10% output, or +45% if fully grown. Add 25% with active No silos and a trained hire.',
   },
 ]
 function nextCombo(s) {

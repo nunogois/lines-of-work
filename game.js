@@ -612,9 +612,22 @@ function indicators() {
 
   if (!$('apps').hidden && $('tabs').children[tab].hidden) home()
 }
+const tabIds = ['tools', 'studio', 'lab', 'skills', 'inbox', 'awards']
 function selectTab(i) {
   tab = i
-  ;['tools', 'studio', 'lab', 'skills', 'inbox', 'awards'].forEach((id, n) => {
+  const buttons = $('tabs').children
+  // On first load, existing saves already know the tabs they can see.
+  if (!s.seenTabs) {
+    s.seenTabs = tabIds.filter((_, n) => !buttons[n].hidden)
+    dirty = true
+  }
+  // Rendering also selects the last tab behind Work. Only a visible visit counts.
+  if (!$('apps').hidden && !buttons[i].hidden && !s.seenTabs.includes(tabIds[i])) {
+    s.seenTabs.push(tabIds[i])
+    save()
+  }
+  tabIds.forEach((id, n) => {
+    buttons[n].classList.toggle('newTab', !buttons[n].hidden && !s.seenTabs.includes(id))
     $(id).hidden = n !== tab
     $('tabs').children[n].classList.toggle(
       'selected',
@@ -878,53 +891,61 @@ function showQuestion(q) {
 // Same decisions, different clients. Keep the options and their effects literal.
 const clientLines = [
   {
-    0: '“Could it work on the bus? We get one bar by the cemetery.”',
-    2: '“I clicked twice. The second time was to show you what happened the first time.”',
-    5: '“Can you finish by Monday? I have to explain how I made it.”',
-    7: '“I hit Save six times. Is it thinking or do I own six now?”',
+    0: ['Offline on a bus?', '“Could it work on the bus? We get one bar by the cemetery.”'],
+    2: ['I clicked twice.', '“I clicked twice. The second time was to show you what happened the first time.”'],
+    5: ['Done by Monday?', '“Can you finish by Monday? I have to explain how I made it.”'],
+    7: ['I hit Save 6×!', '“I hit Save six times. Is it thinking or do I own six now?”'],
   },
   {
-    0: '“We lose Wi-Fi every time the microwave starts. Lunch is our busiest hour.”',
-    1: '“Could you make the totals bigger? We’ve been using the security camera to zoom in.”',
-    3: '“We put the mockup on the flyers. Please don’t move anything.”',
-    6: '“Can you put the old menu back? The instructions are laminated.”',
+    0: ['Wi-Fi is down!', '“We lose Wi-Fi every time the microwave starts. Lunch is our busiest hour.”'],
+    1: ['Bigger totals?', '“Could you make the totals bigger? We’ve been using the security camera to zoom in.”'],
+    3: ['No layout edits!', '“We put the mockup on the flyers. Please don’t move anything.”'],
+    6: ['Old menu, please.', '“Can you put the old menu back? The instructions are laminated.”'],
   },
   {
-    1: '“Can we hide my visits from the visitor count? We just celebrated 100.”',
-    3: '“The mockup sold. How much to make the buttons work?”',
-    4: '“Could you put AI on the button? That’s the budget we have left.”',
-    5: '“Small scheduling issue. The launch party has started.”',
+    1: ['Hide my visits?', '“Can we hide my visits from the visitor count? We just celebrated 100.”'],
+    3: ['The mockup sold.', '“The mockup sold. How much to make the buttons work?”'],
+    4: ['Add an AI button?', '“Could you put AI on the button? That’s the budget we have left.”'],
+    5: ['Launch is now!', '“Small scheduling issue. The launch party has started.”'],
   },
   {
-    0: '“Why do I need the internet to lose to my own computer?”',
-    2: '“Double-clicking duplicates items. Players have asked us to take our time.”',
-    6: '“Players think Buy is Back. Sales would like a second opinion.”',
-    7: '“By the time the tip loads I’m already dead.”',
+    0: ['Play offline?', '“Why do I need the internet to lose to my own computer?”'],
+    2: ['Duplicate items!', '“Double-clicking duplicates items. Players have asked us to take our time.”'],
+    6: ['Buy or Back?', '“Players think Buy is Back. Sales would like a second opinion.”'],
+    7: ['Tips load late!', '“By the time the tip loads I’m already dead.”'],
   },
   {
-    1: '“The mayor wants a live map. Could his street be a bit greener?”',
-    2: '“We pressed Dispatch twice. How do we wave the second one off?”',
-    4: '“The AI told a resident to put the pothole in a bag and bring it in.”',
-    6: '“Please move the big red button away from Print.”',
+    1: ['A greener map?', '“The mayor wants a live map. Could his street be a bit greener?”'],
+    2: ['Dispatched twice!', '“We pressed Dispatch twice. How do we wave the second one off?”'],
+    4: ['AI vs. potholes', '“The AI told a resident to put the pothole in a bag and bring it in.”'],
+    6: ['Move that button!', '“Please move the big red button away from Print.”'],
   },
   {
-    0: '“We lose signal behind the Moon. Apparently it does that every orbit.”',
-    3: '“All twelve countries signed off on the screenshot. Including the typo.”',
-    5: '“We have nine minutes before we lose the satellite. Sorry, this sat in Drafts.”',
-    7: '“It said four minutes remaining when we left Earth.”',
+    0: ['Signal lost!', '“We lose signal behind the Moon. Apparently it does that every orbit.”'],
+    3: ['Typo approved!', '“All twelve countries signed off on the screenshot. Including the typo.”'],
+    5: ['Nine minutes left', '“We have nine minutes before we lose the satellite. Sorry, this sat in Drafts.”'],
+    7: ['Still loading?', '“It said four minutes remaining when we left Earth.”'],
   },
 ]
 const requestLabels = [
   'Offline access', 'Dashboard changes', 'Double-click bug', 'Approve the prototype',
   'Add an AI option', 'Rush delivery', 'Menu changes', 'Loading screen',
 ]
-function clientSubject(state, brief = options(state)) {
+const requestPreviews = [
+  'Offline demo?', 'Fix the chart?', 'Paid twice!', 'Make it work?',
+  'AI replies?', 'Due this Friday!', 'Move Delete?', 'Stuck at 99%!',
+]
+function clientRequest(state, brief) {
   const kind = state.requests?.[state.event]?.kind ?? 0
   const local = clientLines[activeJob(state).rank][kind]
-  const showLocal = kind !== 4 || revealedTool(state, 3)
-  for (const line of [showLocal && local, brief.title])
-    if (line && !state.letters.some(m => m.subject.endsWith(' · ' + line))) return line
-  return kind === 4 && !revealedTool(state, 2) ? 'Update the help page' : requestLabels[kind]
+  const help = kind === 4 && !revealedTool(state, 2)
+  const preview = help ? 'Fix Help?' : requestPreviews[kind]
+  const used = line => state.letters.some(m => m.subject.endsWith(' · ' + line))
+  if (local && (kind !== 4 || revealedTool(state, 3)) && !used(local[1]))
+    return { title: local[1], preview: local[0] }
+  if (!used(brief.title)) return { title: brief.title, preview }
+  const title = help ? 'Update the help page' : requestLabels[kind]
+  return { title, preview: title.length <= 17 ? title : preview }
 }
 let issueKey = ''
 function issue() {
@@ -948,14 +969,15 @@ function issue() {
     return
   }
   const brief = question || options(s)
-  const title = question ? question.prompt : clientSubject(s, brief)
+  const { title, preview } = question
+    ? { title: question.prompt, preview: 'Code review' }
+    : clientRequest(s, brief)
   const choices = brief.choices
   if (s.notifiedRequest !== requestId && (question || !delegated(s))) {
     s.notifiedRequest = requestId
     if ($('apps').hidden || tab !== 4)
-      corner('requests', (question ? 'Code review · ' : 'New request · ') + activeJob(s).name,
-        question ? 'Pick an answer for a bonus. No penalty for a miss.' : title, () => {
-        $('tabs').children[4].click()
+      corner('requests', preview, activeJob(s).name, () => {
+        if ($('apps').hidden || tab !== 4) $('tabs').children[4].click()
         $('brief')?.click()
       })
   }
