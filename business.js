@@ -19,7 +19,15 @@ function confirmChoice(title, description, label, yes, no = closeModal) {
 }
 function specialtyText(c) {
   const [name, role, bonus] = specialty(c)
-  return name + ' · +' + pc(bonus) + ' in ' + roles[role]
+  return name + ' · +' + pc(bonus) + ' ' + roles[role] + ' skill'
+}
+function traitText(c) {
+  return c.trait
+    ? '8% lower bug risk for everyone · +50% Quality skill'
+    : '+45% Engineering skill'
+}
+function wageText(c) {
+  return 'Costs ' + pc(wage(s, c.trait)) + ' of base pay'
 }
 function updateBotClock() {
   if ($('botClock'))
@@ -46,15 +54,7 @@ function interview() {
             ' · ' +
             (t ? 'Perfectionist' : 'Speedrunner') +
             '<small>' +
-            (t
-              ? '−8% studio bug risk · +50% in Quality · ' +
-                pc(wage(s, 1)) +
-                ' payroll'
-              : '+45% of a developer’s rate in engineering · ' +
-                pc(wage(s, 0)) +
-                ' payroll') +
-            '<br>' +
-            specialtyText(c) +
+            traitText(c) + '<br>' + specialtyText(c) + '<br>' + wageText(c) +
             '</small></div></button>'
           )
         })
@@ -91,8 +91,8 @@ function portrait(i, trait) {
 function salesText(c) {
   if (salesLocked(s))
     return c.role === 2
-      ? 'Selling this project · Reassign after shipping'
-      : 'Assign to Sales before coding starts'
+      ? 'Earns extra pay for this job. Switch roles after shipping.'
+      : 'Choose Sales before you start typing'
   return (
     '+$' +
     fmt(salesFee(s, c)) +
@@ -104,11 +104,10 @@ function updateSales() {
   if (!status) return
   const locked = salesLocked(s)
   const bonus = s.salesBonus ?? salesQuote(s)
-  const label =
-    (locked ? 'Sales locked' : 'Set Sales before coding') +
-    (bonus
-      ? ' · +$' + fmt(bonus) + (s.phase === 'choose' ? ' on next new job' : '')
-      : '')
+  const label = (bonus ? 'Sales +$' + fmt(bonus) +
+    (s.phase === 'choose' ? ' on next new job' : '') + ' · ' : '') +
+    (locked ? (bonus ? 'Locked until shipping' : 'Sales locked until shipping')
+      : 'Set Sales before coding')
   if (status.textContent === label) return
   status.textContent = label
   for (const button of $('roster').querySelectorAll('[data-role]')) {
@@ -118,7 +117,7 @@ function updateSales() {
     if (role === 2) {
       button.title = salesText(c)
       if (c.role === 2)
-        button.parentElement.nextElementSibling.textContent = button.title
+        button.closest('.employee').querySelector('.roleEffect').textContent = button.title
     }
   }
 }
@@ -127,23 +126,26 @@ function updateTeamStatus() {
   if (!box) return
   const notes = []
   if (s.leader === 0 && s.coaching > 0)
-    notes.push('Coaching +30% · ' + Math.ceil(s.coaching) + 's')
-  if (delegation(s) > 1) notes.push('Delegator +' + pc(delegation(s) - 1))
-  if (s.synergies.relay)
-    notes.push(relayBonus(s) ? 'No silos +' + pc(relayBonus(s)) : 'No silos inactive')
-  if (s.synergies.stack)
-    notes.push(stackBonus(s) ? 'Full stack +' + pc(stackBonus(s)) : 'Full stack inactive')
-  if (royaltyBonus(s)) notes.push('Paid twice +' + pc(royaltyBonus(s)))
-  const text = notes.join(' · ')
-  if (text !== box.textContent) box.textContent = text
+    notes.push(pair('Coaching', '+30% for ' + Math.ceil(s.coaching) + 's'))
+  if (delegation(s) > 1) notes.push(pair('Delegator', '+' + pc(delegation(s) - 1) + ' speed'))
+  for (const [name, bonus, unlocked] of [
+    ['No silos', relayBonus(s), s.synergies.relay],
+    ['Full stack', stackBonus(s), s.synergies.stack],
+    ['Paid twice', royaltyBonus(s), s.synergies.royalties],
+  ]) {
+    if (unlocked) notes.push(pair(name, bonus ? '+' + pc(bonus) + ' speed' : 'Inactive'))
+  }
+  const html = notes.join('')
+  if (html !== box.innerHTML) box.innerHTML = html
 }
 function lesson(c, i) {
   if (s.leader !== 1) return ''
   if (s.startRoles && i >= s.startRoles.length) return '<small>Mentoring starts next project</small>'
   const role = s.startRoles?.[i] ?? c.role
   const n = experience(c, role)
-  return '<small class="mint">' + roles[role] + ' · +' + n * 3 + '% skill' +
-    (n === 8 ? ' · Max' : ' → +' + (n + 1) * 3 + '% on delivery') + '</small>'
+  return '<small class="mint">' + (n === 8
+    ? roles[role] + ' mentoring complete · +24%'
+    : 'When you ship · +' + (n + 1) * 3 + '% total ' + roles[role] + ' skill from mentoring') + '</small>'
 }
 function employees() {
   const classFee = trainingFee(s)
@@ -152,30 +154,30 @@ function employees() {
       const [engineering, qa, , release] = roles.map((_, role) =>
         roleStrength(c, role),
       )
+      const lines = engineerRate(s) * engineering *
+        (managing(s) ? 2 : 1) * idleSpeed(s) * leadBoost(s)
       const descriptions = [
-        '+' +
-          short(
-            engineerRate(s) *
-              engineering *
-              (managing(s) ? 2 : 1) *
-              idleSpeed(s) *
-              leadBoost(s),
-          ) +
-          ' lines/s',
-        '−' +
-          pc(1 - 0.72 ** qa) +
-          ' bug risk · +' +
-          pc(qa * 0.5) +
-          ' fixing power',
+        'Writes ' + short(lines) + ' lines per second.',
+        pc(1 - 0.72 ** qa) + ' lower bug risk · +' + pc(qa * 0.5) + ' to each bug fix',
         salesText(c),
-        'Auto-fix after coding · +' + pc(release) + ' fixing power',
+        'Fixes bugs automatically after coding · +' + pc(release) + ' to each bug fix',
       ]
-      return `<div class="employee"><div class="person">${portrait(i, c.trait)}
-      <div><b>${c.name}</b> · ${pc(wage(s, c.trait))} payroll
-      <small>${c.trait ? 'Perfectionist · −8% risk everywhere, +50% in Quality' : 'Speedrunner · +45% in Engineering'}<br>${specialtyText(c)}</small></div></div>
-      <div class="assignments">${roles.map((name, k) => `<button title="${descriptions[k]}" data-role="${k}" data-person="${i}" aria-pressed="${c.role === k}">${name}${s.leader === 1 && experience(c, k) ? ' +' + 3 * experience(c, k) + '%' : ''}</button>`).join('')}</div>
-      <small>${descriptions[c.role]}</small>${lesson(c, i)}
-      ${c.training ? 'Trained · +30% base skill' : btn('course' + i, 'Train +30% · ' + money(classFee), '', s.cash < classFee)}</div>`
+      const trait = (c.trait ? 'Perfectionist' : 'Speedrunner') + ' · ' + traitText(c)
+      const assignments = roles.map((name, k) =>
+        `<button title="${descriptions[k]}" data-role="${k}" data-person="${i}"
+          aria-pressed="${c.role === k}">${name}${s.leader === 1 && experience(c, k) ? ' +' + 3 * experience(c, k) + '%' : ''}</button>`
+      ).join('')
+      return `<details class="employee" id="employee${i}">
+        <summary>${portrait(i, c.trait)}<b>${c.name}</b>
+          <span class="jobRole" data-job-role="${c.role}">${roles[c.role]}</span></summary>
+        <div class="studioBody">
+          <div class="assignments" role="group" aria-label="Assign ${c.name}">${assignments}</div>
+          <small class="roleEffect">${descriptions[c.role]}</small>
+          ${c.training ? '<small class="mint">✓ Trained · +30% skill in every role</small>' :
+            btn('course' + i, 'Train all roles +30% · ' + money(classFee), '', s.cash < classFee)}
+          <small>${specialtyText(c)}</small><small>${trait}</small>
+          <small>${wageText(c)}</small>${lesson(c, i)}
+        </div></details>`
     })
     .join('')
   if ($('salesStatus')) $('salesStatus').textContent = ''
@@ -560,9 +562,9 @@ const branches = [
   ],
   [
     'Management',
-    ['Delegation', 'Choose a project focus · 2× engineering speed after 5s idle'],
-    ['Scheduling', '−30% payroll · An engineer doubles automatic fixes'],
-    ['Auto-prompt', 'AI writes lines or fixes bugs every 6s idle'],
+    ['Delegation', 'Let your team reply to requests. Engineers work twice as fast after 5s without typing.'],
+    ['Scheduling', 'Pay 30% less in wages. Keep an engineer to double automatic bug fixes.'],
+    ['Auto-prompt', 'AI writes lines or fixes bugs every 6s while you take a break'],
     [
       'Team leads',
       'Each staffed role adds 4% engineering speed and 22% idle agent speed · Double automatic AI output',

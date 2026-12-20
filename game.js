@@ -771,122 +771,95 @@ function studioAlerts() {
     save()
   }
 }
+function studioSection(id, label, value, body) {
+  return `<details id="${id}" class="studioPanel">
+    <summary><b>${label}</b><span>${value}</span></summary>
+    <div class="studioBody">${body}</div></details>`
+}
+
+function studioSwitch(labels, prefix, selected, group) {
+  return `<div class="switch" role="group" aria-label="${group}">${labels.map((label, i) =>
+    label ? `<button id="${prefix + i}" aria-pressed="${selected === i}"
+      class="${selected === i ? 'selected' : ''}">${label}</button>` : ''
+  ).join('')}</div>`
+}
+
 function ordersPanel() {
   if (!s.up[4]) return ''
-  const note =
-    '<p>Your team works across tabs and for up to 2 hours away. You decide when to ship.</p>'
-  if (!s.skills[3])
-    return (
-      '<p>Learn Delegation in Management to pick a project focus.</p>' +
-      note
-    )
-  const idle = { ...s, phase: 'build', idle: 6, boost: 0, coaching: 0 }
-  const rate = passive(idle) + (s.skills[3] >= 3 ? idleBurst(s) / 6 : 0)
+  if (!s.skills[3]) return studioSection('focusPanel', 'Project focus', 'Manual',
+    'You answer requests. Unlock Delegation under Management to let your team reply.')
+  const labels = ['Manual', 'Speed', 'Quality', 'Cash', 'Stars']
   const descriptions = [
-    'You answer requests. Switch focus anytime.',
-    'Take extra lines. Some shortcuts cost money.',
-    'Always audit to fix or prevent bugs.',
-    'Take bonus pay. Some deals need zero bugs.',
-    'Audit for an extra star. Otherwise take cash.',
+    'You choose how to reply.',
+    'Finish sooner. Some shortcuts cost money.',
+    'Always check for bugs.',
+    'Take the bonus. Some deals require zero bugs.',
+    'Go for a star. Otherwise take cash.',
   ]
-  return (
-    '<p>Project focus · <span id="handled">' +
-    s.orderResults.length +
-    '</span> handled</p><div class="switch orders" id="inboxOrders">' +
-    ['Manual', 'Speed', 'Quality', 'Cash', 'Stars']
-      .map(
-        (label, i) =>
-          '<button id="order' +
-          i +
-          '" aria-pressed="' +
-          (s.orders === i - 1) +
-          '" class="' +
-          (s.orders === i - 1 ? 'selected' : '') +
-          '">' +
-          label +
-          '</button>',
-      )
-      .join('') +
-    '</div><p>' +
-    descriptions[s.orders + 1] +
-    '</p>' +
+  return studioSection('focusPanel', 'Project focus', labels[s.orders + 1],
+    studioSwitch(labels, 'order', s.orders + 1, 'Project focus') +
+    '<p>' + descriptions[s.orders + 1] + '</p>' +
     (delegated(s) ? '<button class="small" id="keepReviews">' +
-      (s.keepReviews ? '☑' : '☐') + ' Answer code reviews myself</button>' : '') +
-    pair('After 5s idle', short(rate) + ' lines/s avg.') +
-    (s.skills[3] >= 3 && s.up[2]
-      ? pair('Auto-prompt', short(idleBurst(s)) + ' lines / 6s')
-      : '') +
-    (coverage(s) && s.up[3]
-      ? pair('Team leads', '+' + pc(coverage(s)) + ' agent speed')
-      : '') +
-    note
-  )
+      (s.keepReviews ? '☑' : '☐') + ' Let me answer coding questions</button>' : ''))
 }
+
+function modePanel() {
+  if (!has(s, 3) && !has(s, 4)) return ''
+  const choices = modes.map((name, i) => !i || has(s, i + 2) ? name : '')
+  const effectText = [
+    'Normal speed and bug risk',
+    effect(s, 3) + '% more lines · 65% higher bug risk',
+    '15% fewer lines · ' + effect(s, 4) + '% lower bug risk',
+  ][s.mode]
+  return studioSection('modePanel', 'Build mode', modes[s.mode],
+    studioSwitch(choices, 'mode', s.mode, 'Build mode') + '<p>' + effectText + '</p>')
+}
+
+function botPanel() {
+  if (!has(s, 8)) return ''
+  const last = s.lastMaintained
+  return studioSection('botPanel', 'Maintenance bot', '<span id="botClock"></span>',
+    pair('Level ' + s.perks[8], '+' + s.maintenanceStars + '★ earned') +
+    '<p>Replays an old project every ' + botInterval(s) + 's. Earns stars only.</p>' +
+    (last ? pair('Last replay · ' + jobs[last.id].name, last.gain ? '+' + last.gain + '★' : 'Practice') : ''))
+}
+
+function outputPanel() {
+  const idle = { ...s, phase: 'build', idle: 6, boost: 0, coaching: 0 }
+  const prompt = s.skills[3] >= 3 ? idleBurst(s) : 0
+  const rate = passive(idle) + prompt / 6
+  return studioSection('outputPanel', 'Without typing', short(rate < 10 ? rate : Math.round(rate)) + ' lines/s',
+    pair('Your share of all lines', '<span id="studioHuman">' + pc(human(s) / 100) + '</span>') +
+    (delegated(s) ? pair('Team replies this job', '<span id="handled">' + s.orderResults.length + '</span>') : '') +
+    (prompt ? pair('AI adds every 6s', short(prompt) + ' lines') : '') +
+    (coverage(s) && s.up[3] ? pair('AI agent speed', '+' + pc(coverage(s))) : '') +
+    (s.skills[3] >= 2 ? pair('Wages reduced by', '30%') : '') +
+    '<p>Average speed after 5s without typing. Work continues in other tabs and for up to 2 hours away. You still choose when to ship.</p>')
+}
+
+function bonusPanel() {
+  const bonuses = policies.map(([name, perk], i) => s.policy[i]
+    ? '<p><b>' + name + (s.policy[i] > 1 ? ' × ' + s.policy[i] : '') + '</b><br>' + perk + '</p>'
+    : '').join('')
+  if (s.leader == null && !bonuses) return ''
+  const leader = leadership[s.leader]
+  return studioSection('bonusPanel', 'Bonuses', leader?.[0] ?? '',
+    (leader ? '<p>' + leader[1] + '</p>' : '') +
+    '<div class="mint" id="teamStatus"></div>' + bonuses)
+}
+
 function studio() {
-  $('studio').innerHTML =
-    pair('<h2>Studio</h2>', s.up[4] + ' staff') +
-    ordersPanel() +
-    (has(s, 3) || has(s, 4)
-      ? '<p>Build mode</p><div class="switch">' +
-        modes
-          .map((name, i) =>
-            i && !has(s, i + 2)
-              ? ''
-              : '<button id="mode' +
-                i +
-                '" class="' +
-                (s.mode === i ? 'selected' : '') +
-                '" ' +
-                (i && !has(s, i + 2) ? 'disabled' : '') +
-                '>' +
-                name +
-                '</button>',
-          )
-          .join('') +
-        '</div>' +
-        '<p>' +
-        [
-          'Normal speed and risk.',
-          perkText(3, s.perks[3] || 1),
-          perkText(4, s.perks[4] || 1),
-        ][s.mode] +
-        '</p>'
-      : '') +
-    (has(s, 8)
-      ? pair(
-          'Maintenance bot Lv ' + s.perks[8] + ' · +' + s.maintenanceStars + '★',
-          '<span id="botClock"></span>',
-        ) +
-        '<small>Replays every ' + botInterval(s) + 's · Earns stars only' +
-        (s.lastMaintained
-          ? ' · Last ' +
-            jobs[s.lastMaintained.id].name +
-            ' +' +
-            s.lastMaintained.gain +
-            '★'
-          : '') +
-        '</small>'
-      : '') +
-    '<p>' +
-    (s.up[4]
-      ? 'Payroll ' +
-        pc(payrollRate(s)) +
-        (s.skills[3] >= 2 ? ' (30% off)' : '') +
-        ' · <span id="salesStatus"></span>'
-      : 'No employees') +
-    '</p>' +
-    (s.leader != null ? '<small class="mint" id="teamStatus"></small>' : '') +
-    '<div id="roster"></div>' +
-    pair(
-      'Human contribution',
-      '<span id="studioHuman">' + pc(human(s) / 100) + '</span>',
-    ) +
-    (s.leader != null ? '<p><b>' + leadership[s.leader].join('</b> · ') + '</p>' : '') +
-    policies
-      .map(([name, perk], i) =>
-        s.policy[i] ? '<p><b>' + name + (s.policy[i] > 1 ? ' × ' + s.policy[i] : '') + '</b> · ' + perk + '</p>' : '',
-      )
-      .join('')
+  const panel = $('studio')
+  // Mode switches, assignments and background updates rebuild this view.
+  const expanded = [...panel.querySelectorAll('details[open]')].map(el => el.id)
+  const firstView = !panel.childElementCount
+  const team = s.up[4] ? `<div class="studioTeam">
+    ${pair('Team · ' + s.up[4], 'Wages · ' + pc(payrollRate(s)) + ' of base pay', 'teamHeading')}
+    <small id="salesStatus"></small><div id="roster"></div></div>` : ''
+  const jump = team ? btn('jumpTeam', 'Team · ' + s.up[4] + ' ↓') : ''
+  panel.innerHTML = '<div class="row studioTitle"><h2>Studio</h2>' + jump + '</div><div class="studioGrid">' +
+    '<div class="studioControls">' + ordersPanel() + modePanel() + botPanel() +
+    outputPanel() + bonusPanel() + '</div>' + team + '</div>'
   modes.forEach(
     (name, i) =>
       $('mode' + i) &&
@@ -916,8 +889,26 @@ function studio() {
     })
   }
   updateBotClock()
-  employees()
+  if (team) employees()
   updateTeamStatus()
+  if (team) on('jumpTeam', () => {
+    const top = panel.querySelector('.studioTeam').getBoundingClientRect().top
+    $('apps').scrollTop += top - $('apps').getBoundingClientRect().top
+  })
+  if (firstView && panel.clientWidth >= 640 && s.skills[3]) expanded.push('focusPanel')
+  for (const id of expanded) {
+    if ($(id)) $(id).open = true
+  }
+  // Reveal controls on a short screen without moving the entire page.
+  for (const section of panel.querySelectorAll('details')) {
+    section.querySelector('summary').onclick = () => requestAnimationFrame(() => {
+      if (!section.open || !section.isConnected || $('apps').hidden || panel.hidden) return
+      const bounds = section.getBoundingClientRect()
+      const view = $('apps').getBoundingClientRect()
+      if (bounds.bottom > view.bottom)
+        $('apps').scrollTop += Math.min(bounds.top - view.top, bounds.bottom - view.bottom)
+    })
+  }
 }
 function briefChoice(id, label, effects = [], outcome = '', disabled = false) {
   return (

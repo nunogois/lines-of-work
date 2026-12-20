@@ -243,12 +243,12 @@ const modes = ['Standard', 'Vibe coding', 'AI reviewer']
 const policies = [
   ['Build systems', 'Work 4% faster, or 12% faster on the job after a replay'],
   ['Quality culture', '20% fewer bugs and 6% more pay for bug-free work'],
-  ['Client relations', 'Earn 12% more base pay and 20% more from new licenses'],
+  ['Client relations', 'Earn 12% more base pay and 20% more from new apps you keep'],
 ]
 const leadership = [
-  ['Player-coach', 'Every 8th key boosts Engineering and Release by 30% for 5s'],
-  ['Mentor', 'Staff gain +3% in their starting role per shipment, up to +24% per role'],
-  ['Delegator', 'After 5s idle, each staffed role adds 9% to Engineering and agent speed'],
+  ['Player-coach', 'Every 8th tap speeds up Engineering and Release by 30% for 5s.'],
+  ['Mentor', 'When you ship, each person gains 3% skill in the role they started with. Max 24% per role.'],
+  ['Delegator', 'Stop typing for 5s and each filled role speeds up engineers and AI agents by 9%.'],
 ]
 function promote(s, rank, choice) {
   if (rank === 1) s.leader = choice

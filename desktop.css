@@ -201,6 +201,9 @@ main .station {
   box-shadow: 0 0 0 2px #112929;
 }
 #crt #apps {
+  /* Keep the scroll area inside the monitor on wide screens. */
+  align-self: stretch;
+  min-height: 0;
   display: block;
   color: #dbf5e1;
 }
@@ -1379,13 +1382,6 @@ dialog .small {
 .branches:has(section:nth-child(4)) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-#studio .orders {
-  display: flex;
-  flex-wrap: wrap;
-}
-#studio .orders button {
-  flex: 1 0 auto;
-}
 #monitor { isolation: isolate; }
 #modal[open] { z-index: 3; }
 .station:has(#shipping) #monitor { filter: brightness(.62); }
@@ -2018,11 +2014,6 @@ dialog .small {
   background: transparent;
   color: #b5cbc5;
 }
-#studio .person {
-  display: flex;
-  gap: 0.75em;
-  align-items: center;
-}
 #studio .portrait,
 #modal .policy .portrait {
   width: 3.1em;
@@ -2302,10 +2293,85 @@ dialog .small {
 }
 @keyframes titleBlink {to {opacity:.15}}
 
-#studio #inboxOrders + p {
-  margin: 0.35em 0 0.6em;
+/* Studio */
+#studio h2 { margin: 0; }
+#studio .studioTitle { margin-bottom: .45em; }
+#studio #jumpTeam { padding: .35em .65em; color: var(--mint); }
+.studioGrid, .studioControls {
+  display: grid;
+  align-items: start;
+  gap: .45em;
+  grid-template-columns: minmax(0, 1fr);
 }
-#studio p:has(+ #inboxOrders) {
-  margin: 0.2em 0;
+#studio .studioPanel {
+  background: #193635;
+  border: 1px solid #345955;
+  border-radius: 6px;
 }
-#studio #inboxOrders { margin: 0; }
+#studio summary {
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  color: #e0f6e8;
+  padding: .64em .7em;
+  min-height: 34px;
+  list-style: none;
+}
+#studio summary::-webkit-details-marker { display:none; }
+#studio summary::after {
+  content: '';
+  border: solid #94beb0;
+  border-width: 0 2px 2px 0;
+  width: .43em;
+  height: .43em;
+  flex: none;
+  transform: translateY(-2px) rotate(45deg);
+  margin-inline: .2em;
+}
+#studio details[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+#studio summary:hover { background: #95ffd00c; }
+#studio summary > span {
+  margin-left: auto;
+  color: var(--mint);
+  text-align: right;
+}
+#studio .studioBody { padding: 0 .65em .6em; color: #c1e0d4; }
+#studio .switch { margin: 0; gap: .2em; flex-wrap: wrap; }
+#studio .switch button { flex: 1 0 auto; padding: .6em .2em; }
+#studio .studioBody p { margin: .5em 0 0; }
+#studio #keepReviews { margin-top: .55em; }
+#studio .studioBody .row { padding: .2em 0; }
+#studio .studioBody b { color: #e0f6e8; }
+#studio .teamHeading { font-weight: bold; padding: .35em 0; }
+#studio .teamHeading b { font-weight: normal; color: #bddbd1; }
+#studio #salesStatus { display: block; margin-bottom: .45em; }
+#studio .employee { padding: 0; }
+#studio .employee summary { padding: .28em .25em; }
+#studio .employee .portrait { width: 2em; height: 2em; }
+#studio .employee[open] { background: #193635; border-radius: 5px; }
+#studio .jobRole {
+  background: #1c443c;
+  border-radius: 4px;
+  padding: .28em .55em;
+  font-size: .9em;
+}
+#studio .assignments { display: grid; grid-template-columns: repeat(2, 1fr); }
+#studio .employee .roleEffect { color: var(--mint); }
+#studio .employee small:last-child { margin-bottom: 0; }
+#studio .jobRole[data-job-role="1"] { color: #b6dafe; background: #233e51; }
+#studio .jobRole[data-job-role="2"] { color: #ffdb9c; background: #44392a; }
+#studio .jobRole[data-job-role="3"] { color: #e4c6ff; background: #3a304a; }
+@container (min-width: 720px) {
+  #studio #jumpTeam { display: none; }
+  #studio .employee summary { min-height: 30px; padding-block: .1em; }
+  #studio .employee .portrait { width: 1.8em; height: 1.8em; }
+  #studio .studioPanel summary { min-height: 32px; padding-block: .4em; }
+  #studio .studioControls { gap: .32em; }
+  #studio #keepReviews { padding: .5em .7em; }
+  .studioGrid:has(.studioTeam) {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 1.25em;
+  }
+}
