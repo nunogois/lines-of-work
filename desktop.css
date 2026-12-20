@@ -2375,3 +2375,109 @@ dialog .small {
     gap: 1.25em;
   }
 }
+
+/* Permanent career offers stay separate from time-sensitive requests. */
+#openedEndings,
+#endingMail:not([hidden]) {
+  display: grid;
+  gap: .4em;
+  margin-block: .8em;
+}
+#inbox .endingLetter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6em;
+  padding: .6em .75em;
+  background: #152f31;
+}
+#inbox .endingLetter span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#inbox .endingLetter .projectIcon { margin: 0; width: 1.65em; height: 1.65em; }
+#endingArchive summary { color: var(--mint); cursor: pointer; }
+#endingTally { color: #a4c8bd; }
+#inbox .endingLetter small {
+  display: block;
+  margin-top: .2em;
+}
+#inbox .endingLetter b {
+  color: #a4c8bd;
+  font-size: .85em;
+  white-space: nowrap;
+}
+#inbox #endingMail .endingLetter b { color: #ffcd87; }
+#inbox #endingMail .endingLetter { border-left: .25em solid #ffb978; }
+#inbox .endingLetter:hover { background: #254c46; }
+#modal .endingActions { flex-wrap: wrap; gap: .5em; }
+#modal .credits { margin-block: .9em; }
+#careerProgress { margin: .6em 0; }
+#careerProgress summary { cursor: pointer; }
+#perfectProjects {
+  border-top: 1px solid var(--rail);
+  margin-top: .25em;
+}
+#modal #perfectProjects summary {
+  padding: .8em .2em;
+  color: #ffda84;
+  cursor: pointer;
+}
+#perfectProjects > div {
+  display: grid;
+  gap: .45em;
+}
+#inbox #clientRequest {
+  width: 100%;
+  text-align: left;
+  background: #193937;
+  color: var(--mint);
+}
+#inbox #clientRequest.unread { border-left: .25em solid #ffb978; }
+#inbox #clientRequest:hover { background: #254c46; }
+#curtain {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+  margin-block: .55em;
+  border-radius: .35em;
+}
+#modal .finale h2 { margin: 0; }
+#modal .finale p { margin: .55em 0; line-height: 1.28; }
+#modal .finale .row { flex-wrap: wrap; gap: .3em; }
+#modal .finale details { margin: .85em 0; }
+#modal .finale summary { cursor: pointer; color: var(--mint); }
+#modal .reel { font-size: .9em; }
+#modal .reel .row { padding: .35em 0; border-bottom: 1px solid #ffffff20; }
+#goldStar {
+  color: #ffdd55;
+  text-shadow: 1px 1px #704017, -1px -1px #704017, -1px 1px #704017, 1px -1px #704017;
+  margin-left: .3em;
+}
+.confetti, .danceBot {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+}
+.confetti { inset: 0; overflow: hidden; }
+.confetti i {
+  position: absolute;
+  width: .36em;
+  height: .65em;
+  top: -1em;
+  animation: confettiDrop linear both;
+}
+@keyframes confettiDrop {
+  to { top: 105%; transform: translateX(1.5em) rotate(540deg); }
+}
+.danceBot { width: 2.4em; bottom: .45em; right: 4%; }
+@media (prefers-reduced-motion: no-preference) {
+  .danceBot { animation: victoryDance .48s steps(2) infinite; }
+  @keyframes victoryDance {
+    0%, 100% { transform: rotate(-14deg); }
+    50% { transform: translateY(-.55em) rotate(14deg); }
+  }
+}
+#cardPreview { display: block; width: 100%; margin: .6em 0; }
+#modal .careerCard { max-width: 62vh; margin: auto; }
+#modal .careerCard .row { flex-wrap: wrap; gap: .35em; }
+#modal .careerCard .small { padding: .5em .7em; }
+#cardDownload { text-decoration: none; display: inline-block; cursor: pointer; }
+#endingCard, #historyCard { margin: .45em 0; }

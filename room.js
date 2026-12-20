@@ -343,8 +343,12 @@ function room() {
       { duration: 500 },
     )
   $('keyboard').classList.toggle('mechanical', s.up[0] > 0)
+  // Keep the look stable across repaints and reloads for this shipment.
+  const shades = s.history.length > 0 && s.history.length % 23 === 7
   let gear = has(s, 0)
-    ? '<button id="duck" aria-label="Rubber duck" aria-expanded="false"><svg viewBox="0 0 18 16"><path fill="#38243c" d="M3 0h8v2h1v6h3V6h3v7h-2v2H5v-2H3V8H0V4h2V2h1z"/><path fill="#ffcf40" d="M4 1h6v2h1v4H9v2h7V8h1v4h-2v2H6v-2H4V8h3V7H3V3h1z"/><path fill="#ff814a" d="M0 5h5v2H0zM8 11h6v1H8z"/><path fill="#251e35" d="M5 3h2v2H5z"/></svg></button><div id="duckTip">Rubber duck · Lv ' +
+    ? '<button id="duck" aria-label="Rubber duck" aria-expanded="false"><svg viewBox="0 0 18 16"><path fill="#38243c" d="M3 0h8v2h1v6h3V6h3v7h-2v2H5v-2H3V8H0V4h2V2h1z"/><path fill="#ffcf40" d="M4 1h6v2h1v4H9v2h7V8h1v4h-2v2H6v-2H4V8h3V7H3V3h1z"/><path fill="#ff814a" d="M0 5h5v2H0zM8 11h6v1H8z"/><path fill="#251e35" d="M5 3h2v2H5z"/>' +
+      (shades ? '<path fill="#18152b" d="M1 3h11v1h-2v2H7V4H6v2H2V4H1z"/><path fill="#83ebde" d="M3 3h1v1H3zM8 3h1v1H8z"/>' : '') +
+      '</svg></button><div id="duckTip">' + (shades ? 'Incognito duck · Lv ' : 'Rubber duck · Lv ') +
       s.perks[0] +
       ' · ' +
       effect(s, 0) +

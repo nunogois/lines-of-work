@@ -23,6 +23,10 @@ const projectIcons = sprites.map((hex, i) => {
     '#a5ef99',
     '#ffe374',
   ][level(i)]
+  return pixelIcon(hex, color)
+})
+
+function pixelIcon(hex, color) {
   const rows = hex.match(/../g)
   let pixels = ''
   rows.forEach((byte, y) => {
@@ -37,7 +41,17 @@ const projectIcons = sprites.map((hex, i) => {
     pixels +
     '"/></svg>'
   )
-})
+}
+
+// Boat, coffee, briefcase, robot, Earth and the desk duck.
+const endingIcons = {
+  acquired: pixelIcon('10181c1e3e10ff7e', '#87dcff'),
+  independent: pixelIcon('502800fc86fac070', '#ffbc87'),
+  executive: pixelIcon('3c24ff8118ff817e', '#d2adff'),
+  singularity: pixelIcon('18107effa5ff427e', '#8affcb'),
+  replaced: pixelIcon('3c76e3f1cff67c38', '#8dcaff'),
+  homecoming: pixelIcon('001c143e9cfe7c38', '#ffe374'),
+}
 
 const appIcons = [
   'M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18',

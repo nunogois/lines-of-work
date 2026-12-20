@@ -389,7 +389,9 @@ const initial = () => ({
   maintenanceTime: 0,
   maintenanceStars: 0,
   listPrices: [],
-  offerRead: false,
+  invitations: [],
+  readInvitations: [],
+  resumePhase: null,
   seenOptions: null,
   revisionTarget: null,
   skills: [0, 0, 0, 0],
@@ -404,6 +406,9 @@ const initial = () => ({
   crew: [],
   cancelled: 0,
   headline: null,
+  returnClient: null,
+  nextClientAt: 0,
+  callbacks: [],
   deliveryBonus: 0,
   ending: null,
   endingLog: [],
@@ -465,14 +470,16 @@ function repeatJob(id, target = Math.ceil(jobs[id].target * 0.9)) {
     target,
   }
 }
+// After the last contract, use its scale for tools and replay estimates.
+const benchmarkJob = (s) => jobs[Math.min(s.job, jobs.length - 1)]
 const activeJob = (s) =>
   s.repeatId == null
-    ? (s.agreedTarget ? { ...jobs[s.job], target: s.agreedTarget } : jobs[s.job])
+    ? (s.agreedTarget ? { ...benchmarkJob(s), target: s.agreedTarget } : benchmarkJob(s))
     : repeatJob(s.repeatId, s.revisionTarget ?? undefined)
 // Reuse existing work, including on a finale followed by a smaller contract.
 // Save the target at kickoff so unfinished replays keep their agreed scope.
 function revisionSize(s, id) {
-  const target = jobs[s.job].target
+  const target = benchmarkJob(s).target
   const reuse = lateProjectScale(s)
   const minimum = target * (0.38 - 0.1 * reuse)
   const maximum = target * (0.8 - 0.3 * reuse)
@@ -484,12 +491,12 @@ function start(s, id, random = Math.random) {
     s.promoted != null ||
     !Number.isInteger(id) ||
     id < 0 ||
-    id > s.job
+    id >= jobs.length || id > s.job
   )
     return false
   s.repeatId = id === s.job ? null : id
   s.revisionTarget = s.repeatId == null ? null : revisionSize(s, id)
-  s.license = canLicense(s) && s.keepRights
+  s.license = s.repeatId == null && canLicense(s) && s.keepRights
   s.requests = s.job >= 3 ? planRequests(s.repeatId != null, random) : []
   // Replace only the first scheduled request. Never add a notification.
   const slot = s.requests[0]
@@ -588,7 +595,7 @@ function lineRate(s, rate, share) {
   if (!scale || s.phase === 'end') return rate
   // Current tooling works just as fast on an older project. A shorter
   // replay should not reduce the throughput of every upgrade.
-  const limit = jobs[s.job].target * share / scale
+  const limit = benchmarkJob(s).target * share / scale
   return sustainedRate(rate, limit * (1 - 0.35 * scale), 0.45)
 }
 const tapSize = (s) =>
@@ -772,6 +779,7 @@ function quality(s, id) {
   const { practice, tests, skills } = qualitySources(s, id)
   return Math.min(5, 1 + practice + tests + skills)
 }
+const clientFee = s => Math.round(benchmarkJob(s).fee / 2)
 const ratingCap = (s) => 5 + level(s.job)
 // Chance applies only to a clean repeat that can set a higher record.
 // No random calls in previews. A miss never lowers the quoted payout.
@@ -824,7 +832,10 @@ function invoice(s, betaStar = false) {
     previous >= 5 && base === 4 && auditStar
       ? Math.min(cap, previous + 1)
       : clean + auditStar
-  const stars = Math.max(1, potential - Number(s.bugs > 0)) + Number(betaStar)
+  const invited = s.repeatId != null && s.returnClient?.id === s.repeatId && previous < cap
+  const clientBonus = invited && !s.bugs ? clientFee(s) : 0
+  const clientStar = Number(clientBonus > 0 && potential < cap)
+  const stars = Math.max(1, potential + clientStar - Number(s.bugs > 0)) + Number(betaStar)
   const bonus = Math.round(
     fee * (term === 3 ? 2 : 1) * ((stars - 1) * 0.1 + (stars >= 5 && s.skills[1] >= 4 ? 0.7 : 0)),
   )
@@ -835,7 +846,7 @@ function invoice(s, betaStar = false) {
   const penalty = term === 2 ? Math.floor(fullPenalty / 2) : fullPenalty
   const improvement = previous && stars > previous ? Math.round(fee * (s.synergies.royalties ? 0.55 : 0.3)) : 0
   const reviewBonus = s.answer?.bonus ?? 0
-  const earned = gross - payroll - penalty + bonus + improvement + salesBonus + reviewBonus
+  const earned = gross + clientBonus - payroll - penalty + bonus + improvement + salesBonus + reviewBonus
   const retained = canLicense(s) && s.license ? Math.round(earned * 0.25) : 0
   const deliveryBonus = s.deliveryBonus ?? 0
 
@@ -855,14 +866,18 @@ function invoice(s, betaStar = false) {
     certified: stars >= 5 && s.skills[1] >= 4,
     stars,
     auditStar,
-    potential: potential + Number(betaStar),
+    clientBonus,
+    clientStar,
+    potential: potential + clientStar + Number(betaStar),
     improvement,
     deliveryBonus,
     net: earned - retained + deliveryBonus,
   }
 }
 const canLicense = (s) =>
-  s.repeatId == null && s.job >= 3 && s.job < jobs.length - 1
+  s.job === jobs.length
+    ? s.repeatId != null && !s.products.some(p => p.id === s.repeatId)
+    : s.repeatId == null && s.job >= 3 && s.job < jobs.length - 1
 // Charge each bug separately so a large AI burst pays the same as many taps.
 const duckDriven = (s) => !!s.synergies.duck
 const difficulty = (s) =>
@@ -1290,6 +1305,10 @@ function ship(s, policy = 0, random = Math.random) {
   if (s.answer?.correct) s.reviewHits++
   mentorTeam(s)
   s.history.push(report)
+  if (report.clientBonus) {
+    s.returnClient = null
+    s.nextClientAt = s.history.length + (s.job >= jobs.length ? 3 : 8)
+  }
   if (activeJob(s).finale && s.job + 1 < jobs.length) {
     if (policy == null) s.promoted = level(s.job)
     else promote(s, level(s.job), policy)
@@ -1302,16 +1321,16 @@ function ship(s, policy = 0, random = Math.random) {
       app.cycle = 3
     }
   }
+  if (!report.repeat) for (const p of s.products) advanceProduct(p)
+  if (report.retained) s.products.push(makeProduct(report))
   if (!report.repeat) {
-    for (const p of s.products) advanceProduct(p)
-    if (report.retained) s.products.push(makeProduct(report))
     s.job++
     if (s.job >= 7 && s.job % 4 === 3 && !s.headline && s.job < jobs.length) {
       s.headline = rollHeadline(s, random)
     }
   }
   Object.assign(s, {
-    phase: s.job === jobs.length ? 'end' : 'choose',
+    phase: 'choose',
     repeatId: null,
     part: 0,
     botPart: 0,
@@ -1344,6 +1363,7 @@ function ship(s, policy = 0, random = Math.random) {
     extra: 0,
     boost: 0,
   })
+  refreshClient(s)
   return report
 }
 
@@ -1353,6 +1373,18 @@ const bestRating = (s, id) =>
     s.maintenanceRuns[id]?.stars ?? 0,
   )
 // Preview a repeat without touching the current selection or save.
+// One standing invitation. A bot can finish the job normally but never collects the reward.
+function refreshClient(s) {
+  if (s.returnClient && bestRating(s, s.returnClient.id) >= ratingCap(s)) s.returnClient = null
+  if (s.returnClient || s.job < 16 || s.history.length < s.nextClientAt || s.phase !== 'choose') return
+  const options = []
+  for (let id = 0; id < s.job; id++) {
+    const best = bestRating(s, id)
+    if (best && best < ratingCap(s)) options.push({ id, best })
+  }
+  options.sort((a,b) => a.best - b.best || a.id - b.id)
+  if (options.length) s.returnClient = { id: options[0].id, read: false }
+}
 function repeatPreview(s, id) {
   const job = repeatJob(id, revisionSize(s, id))
   const bill = invoice({
@@ -1394,7 +1426,7 @@ function maintain(s, seconds) {
       if (id === s.repeatId) continue
       const best = bestRating(s, id)
       if (!best || best >= ratingCap(s)) continue
-      const result = repeatPreview(s, id)
+      const result = repeatPreview(s.returnClient?.id === id ? { ...s, returnClient: null } : s, id)
       if (!pick || result.stars - best > pick.stars - pick.best) pick = result
     }
     if (!pick) {
@@ -1536,7 +1568,7 @@ function productAction(s, id, action) {
   const p = s.products.find((p) => p.id === id)
   if (!p || s.phase === 'end') return false
   if (action === 'sell') {
-    if (p.age < 3) return false
+    if (p.age < 3 && s.job < jobs.length) return false
     s.cash += salePrice(s, p)
     s.products = s.products.filter((q) => q !== p)
   } else {
@@ -1640,23 +1672,63 @@ function respond(s, choice) {
   s.headline = null
   return true
 }
+// Only the core career goals count toward completion. Discoveries are a separate
+// collection so the final invitation can never be its own prerequisite.
+const completionBadge = 'Nothing left to ship'
+function perfectCount(s) {
+  const perfect = new Set(s.history.filter(r => r.stars === 10).map(r => r.job))
+  for (const [id, run] of Object.entries(s.maintenanceRuns))
+    if (run.stars === 10) perfect.add(Number(id))
+  return perfect.size
+}
+const endingBadges = {
+  acquired: 'Sold separately',
+  independent: 'My own boss',
+  executive: 'Chair of the bored',
+  singularity: 'Human in the loop',
+  replaced: 'Planet of the dance',
+  homecoming: 'The usual',
+}
+const endingIds = Object.keys(endingBadges)
+const endingCount = s => endingIds.filter(id => s.endingLog.includes(id)).length
 function endings(s) {
-  if (s.job < jobs.length)
-    return s.job >= 32 && s.phase === 'choose' ? ['acquired'] : []
-  const choices = ['replaced']
-  if (s.products.length >= 3) choices.push('independent')
-  if (s.crew.length >= 4) choices.push('executive')
-  if (s.up[3]) choices.push('singularity')
-  return choices
+  const available = new Set([...s.invitations, ...s.endingLog])
+  if (s.job >= 32) available.add('acquired')
+  if (s.job >= 40 && (s.products.length >= 3 || s.badges.includes('Recurring meeting')))
+    available.add('independent')
+  if (s.job >= 48 && s.crew.length >= 4 && s.skills[3] >= 3) available.add('executive')
+  if (s.job >= 56 && s.up[2] >= 8 && s.up[3] >= 6) available.add('singularity')
+  if (s.job === jobs.length) {
+    available.add('replaced')
+    if (careerProgress(s).completion === 100) return endingIds.slice()
+  }
+  return endingIds.filter(id => available.has(id))
 }
 function conclude(s, id) {
-  if (!endings(s).includes(id)) return false
+  if (s.phase === 'end' || !endings(s).includes(id)) return false
+  s.resumePhase = s.phase
   s.ending = id
   s.phase = 'end'
   if (!s.endingLog.includes(id)) s.endingLog.push(id)
   return true
 }
-function badgeList(s) {
+function resumeCareer(s) {
+  if (s.phase !== 'end') return false
+  s.phase = s.resumePhase || 'choose'
+  s.ending = s.resumePhase = null
+  return true
+}
+function migrateEndings(s) {
+  if (s.badges.includes('Exit interview'))
+    s.badges = s.badges.map(b => b === 'Exit interview' ? endingBadges.replaced : b)
+  if (s.ending && !s.endingLog.includes(s.ending)) s.endingLog.push(s.ending)
+  for (const id of s.endingLog) if (!s.readInvitations.includes(id)) s.readInvitations.push(id)
+  if (s.phase === 'end' && !s.ending) resumeCareer(s)
+  if (s.offerRead && !s.readInvitations.includes('acquired')) s.readInvitations.push('acquired')
+  delete s.offerRead
+  delete s.offerCard
+}
+function careerBadges(s) {
   return [
     [
       s.history.some((r) => !r.bugs),
@@ -1664,7 +1736,7 @@ function badgeList(s) {
       'Ship a clean build',
     ],
     [
-      s.history.some((r) => r.repeat && r.earnedStars),
+      s.history.some((r) => r.repeat && r.earnedStars) || s.maintenanceStars > 0,
       'Director’s cut',
       'Beat a previous rating',
     ],
@@ -1679,7 +1751,6 @@ function badgeList(s) {
       'Out of office',
       'Delegate two requests on one project',
     ],
-    [s.products.length >= 3, 'Recurring meeting', 'Own three products at once'],
     [
       s.history.some((r) => r.stars === 10) ||
         Object.values(s.maintenanceRuns).some((r) => r.stars === 10),
@@ -1688,13 +1759,20 @@ function badgeList(s) {
     ],
   ]
 }
-function scorecard(s) {
-  const badges = badgeList(s)
-  const sum = (values) => values.reduce((n, x) => n + x, 0)
-  // The final handover has no repeat, so its best possible rating is five.
+function badgeList(s) {
+  const goals = careerBadges(s)
+  return [
+    ...goals,
+    [s.products.length >= 3, 'Recurring meeting', 'Own three products at once'],
+    [careerProgress(s, goals).completion === 100, completionBadge, 'Reach 100% career completion'],
+    ...endingIds.map(id => [s.endingLog.includes(id), endingBadges[id], 'Ending discovered', id]),
+  ]
+}
+const sum = values => values.reduce((n, x) => n + x, 0)
+function careerProgress(s, badges = careerBadges(s)) {
   const parts = [
     ['Contracts', s.job, jobs.length, 40],
-    ['Stars', s.stars, (jobs.length - 1) * 10 + 5, 30],
+    ['Stars', s.stars, jobs.length * 10, 30],
     [
       'Upgrade levels',
       sum(s.up) + sum(s.perks),
@@ -1703,7 +1781,7 @@ function scorecard(s) {
       20,
     ],
     [
-      'Achievements',
+      'Career goals',
       badges.filter(([earned, name]) => earned || s.badges.includes(name))
         .length,
       badges.length,
@@ -1716,6 +1794,10 @@ function scorecard(s) {
         100 +
         1e-8,
     ) / 100
+  return { parts, completion }
+}
+function scorecard(s) {
+  const { parts, completion } = careerProgress(s)
   const reputation = s.job ? s.stars / s.job : 0
   const contracts = Math.round(
     s.history
@@ -1742,6 +1824,7 @@ function scorecard(s) {
   return {
     reach,
     operatingValue,
+    endingsSeen: endingCount(s),
     parts,
     completion,
     cash: s.cash,
@@ -1798,7 +1881,7 @@ if (typeof module !== 'undefined')
     eligible,
     delegatedChoice,
     idleBurst,
-    ratingCap,
+    ratingCap, refreshClient,
     advanceAway,
     payrollRate,
     teamRate,
@@ -1814,6 +1897,7 @@ if (typeof module !== 'undefined')
     abandon,
     productAction,
     endings,
+    endingIds, endingCount, perfectCount, resumeCareer, migrateEndings, badgeList, careerProgress,
     conclude,
     rollHeadline,
     headlineOffer,

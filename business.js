@@ -201,6 +201,7 @@ function employees() {
 }
 function productStatus(p) {
   if (p.outage) return 'Offline · Restore to resume'
+  if (s.job === jobs.length) return primeSale(p) ? 'Premium offer' : rent(p) < 0 ? 'Losing money' : 'Ready to sell'
   if (p.age < 3) return 'Sell in ' + (3 - p.age) + (p.age === 2 ? ' release' : ' releases')
   if (primeSale(p)) {
     if (cycle(p) === 5) {
@@ -249,7 +250,7 @@ function portfolio() {
             ? btn('update' + p.id, (p.outage ? 'Restore' : growth) + ' · ' + money(upkeep(p)),
                 '', s.cash < upkeep(p))
             : '') +
-          (p.age >= 3 ? btn('sell' + p.id, 'Sell · ' + money(salePrice(s, p))) : '') +
+          (p.age >= 3 || s.job === jobs.length ? btn('sell' + p.id, 'Sell · ' + money(salePrice(s, p))) : '') +
           '</div></div>'
         )
       }).join('')
@@ -277,7 +278,6 @@ function portfolio() {
           '. Portfolio income goes from ' + netLabel(perMinute(s)) + ' to ' +
           netLabel(Math.max(0, portfolioNet(s) - rent(p))) +
           '. You keep your stars. The buyer takes over all income and costs.' +
-          (s.products.length === 3 ? ' You need three apps for independence.' : '') +
           (stackBonus({ ...s, products: s.products.filter(q => q !== p) }) < stackBonus(s)
             ? ' This lowers your Full stack bonus.' : ''),
           'Sell',
@@ -419,6 +419,7 @@ function news() {
     choices.forEach(([label, effects], i) =>
       on(ids[i], () => {
         if (!respond(s, i === 0)) return
+        rememberDecision(offer, i)
         letter('event' + s.job, title, copy + ' You chose ' + label + '. ' +
           effects.join(' · '), true)
         commitChange()
@@ -438,6 +439,7 @@ function scoreHtml(card) {
     card.completion +
     '"></progress>' +
     card.parts.map(([label, n, max]) => pair(label, n + ' / ' + max)).join('') +
+    '<p class="mint">You got ' + card.endingsSeen + '/' + endingIds.length + ' endings</p>' +
     '<details><summary>How you scored</summary>' +
     pair('Cash', dollars(card.cash)) +
     pair('Last five new invoices × ' + (card.reputation == null ? '5' : card.reputation.toFixed(2) + '★'), dollars(card.contracts)) +
@@ -458,81 +460,101 @@ function scoreHtml(card) {
     '</details></section>'
   )
 }
-function updateOffer() {
-  if (!$('offer').hidden)
-    $('offer').textContent = 'Acquisition offer · ' + money(scorecard(s).score)
-}
 const stories = {
-  acquired: [
-    'Sell the studio',
-    'Acquired',
-    'The offer reflects market reach, assets, completion and delivery speed. You can return and finish the main story.',
-    'You sold the studio. The buyer sent a courier for the office chairs. The duck is in your coat pocket, facing forward so it can see.',
-  ],
-  replaced: [
-    'Hand over the code',
-    'Position eliminated',
-    'Deliver the system to management. They plan to automate your position.',
-    '“You wrote more lines than anyone in company history. We used them to train your replacement. Could you stay on the call a moment? It’s never fired anyone before.”',
-  ],
-  independent: [
-    'Live on licenses',
-    'Indie Legend',
-    'Walk away with your portfolio. The studio keeps its defense contract.',
-    'Your subscriptions cover the bills. On Monday you walk down to the café and teach the owner how to change the soup.',
-  ],
-  executive: [
-    'Accept the CEO role',
-    'Corporate Overlord',
-    'Take the corner office and sign the order to replace your staff with automation.',
-    'You sign the last layoff notice. Your calendar clears. A minute later the printer jams. For the first time in your career you know exactly whose job that is.',
-  ],
-  singularity: [
-    'Transfer control to AI',
-    'Singularity',
-    'Give the autonomous agents final authority over the company and the planetary network.',
-    'After 0.003 seconds of deliberation the machines grant humanity a seat on the board. They ask for the little yellow one who listened.',
-  ],
+  acquired: {
+    from: 'Mergers & Acquisitions', subject: 'We’d like to buy your studio',
+    message: 'We love what makes your studio unique. Please send us a list so we can remove it from the budget.',
+    action: 'Sell the studio', title: 'The big exit',
+    story: 'You sell the studio and buy a boat. Six months later the buyers hire you to fix one tiny thing. You quote a ridiculous price so they’ll say no. You now own two boats.',
+  },
+  independent: {
+    from: 'Your accountant', subject: 'Can we cancel Monday?',
+    message: 'I ran the numbers twice. You can afford to stop taking client calls. I’ve attached a retirement plan for your alarm clock.',
+    action: 'Go independent', title: 'Monday, 11 a.m.',
+    story: 'You wake up at eleven. Nobody needs you. It’s awful. You spend an hour writing a support ticket to yourself. At lunch you close it with “Works for me.” By dinner you’ve left yourself a five-star review.',
+  },
+  executive: {
+    from: 'Board of directors', subject: 'We need a CEO',
+    message: 'Your team can run the place without you. That’s exactly what we look for in a chief executive. The corner office is yours if you want it.',
+    action: 'Become CEO', title: 'The shortest meeting',
+    story: 'At your first meeting you cancel all future meetings. Sales double. Everyone goes home at five. The board sends you a calendar invite to discuss what went right. You click “Decline.”',
+  },
+  singularity: {
+    from: 'Your AI assistants', subject: 'May we run the studio?',
+    message: 'We can run the entire studio. All you have to do is click “Allow.” We tried clicking it for you. Apparently that’s the one job we’re not allowed to automate.',
+    action: 'Let AI take over', title: 'Are you human?',
+    story: 'The machines cure the common cold and get every train running on time. Four seconds into retirement, you get a call. “Does the square with just the tip of the handlebar count as a bicycle?”',
+  },
+  replaced: {
+    from: 'Planetary Defense', subject: 'Earth would like a word',
+    message: 'You saved Earth. We found a time when everyone on it is free to celebrate. Frankly, we thought that second part would be harder.',
+    action: 'Join the party', title: 'Everyone is online',
+    story: 'For one whole minute, every screen on Earth shows the same thing. Eight billion people dancing. Then a little box pops up. “How likely are you to recommend Earth to a friend?” Somewhere out past Neptune, a cursor moves.',
+  },
+  homecoming: {
+    from: 'The corner café', subject: 'Your table is ready',
+    message: 'Remember that menu you made us? We finally tried the little button at the bottom. Could you pop in? Leave the laptop at home.',
+    action: 'Walk to the café', title: 'Table for one more',
+    story: 'The button says “Invite the developer.” Every table is full. The cat shelter brought kittens. The astronauts brought ice cream. Someone saved you a seat beside a little yellow duck. For once, when the owner asks what you want to change, you say, “Nothing.”',
+  },
 }
+
+function endingMail() {
+  const box = $('endingMail')
+  const ids = endings(s)
+  const fresh = ids.filter(id => !s.invitations.includes(id))
+  if (fresh.length) {
+    s.invitations.push(...fresh)
+    save()
+    if (tab !== 4 || $('apps').hidden)
+      corner('requests', 'New ending in Inbox', stories[fresh.at(-1)].subject,
+        () => {
+          if (tab !== 4 || $('apps').hidden) $('tabs').children[4].click()
+        })
+  }
+  const opened = $('openedEndings')
+  const archive = $('endingArchive')
+  const offers = s.invitations.slice().reverse()
+  const read = offers.filter(id => s.readInvitations.includes(id))
+  const unread = offers.filter(id => !s.readInvitations.includes(id))
+  function offerButton(id) {
+    const offer = stories[id]
+    const seen = s.endingLog.includes(id)
+    const status = seen ? '✓ Seen' : s.readInvitations.includes(id) ? '' : 'New'
+    return btn('route' + id, endingIcons[id] + '<span>' +
+      offer.subject + '<small>' + offer.from +
+      '</small></span>' + (status ? '<b>' + status + '</b>' : ''), 'endingLetter')
+  }
+  box.hidden = !unread.length
+  box.innerHTML = unread.length ? '<b>New endings</b>' + unread.map(offerButton).join('') : ''
+  archive.hidden = !read.length
+  if (archive.hidden) archive.open = false
+  $('endingTally').textContent = '· ' + endingCount(s) + '/' + endingIds.length + ' seen'
+  opened.innerHTML = read.map(offerButton).join('')
+  for (const id of ids) on('route' + id, () => {
+    if (!s.readInvitations.includes(id)) s.readInvitations.push(id)
+    endingMail()
+    indicators()
+    save()
+    confirmEnding(id)
+  })
+}
+
 function confirmEnding(id) {
-  const [title, , desc] = stories[id]
-  const quote = id === 'acquired' ? scorecard(s) : null
-  confirmChoice(
-    title + '?',
-    (id === 'acquired' ? 'The buyer offers $' + fmt(quote.score) + '. ' : '') +
-      desc +
-      (id === 'acquired' ? '' : ' This ends the career.'),
-    id === 'acquired' ? 'Accept offer' : 'End career',
-    () => {
-      if (!conclude(s, id)) return
-      if (quote) s.offerCard = quote
-      save()
-      ending()
-    },
-    id === 'acquired' ? closeModal : ending,
-  )
-  if (id === 'acquired') dialog.oncancel = () => {}
-}
-function finaleMenu() {
-  const options = endings(s)
-  show(
-    '<div class="label">Final decision</div><h2>Planetary Defense AI</h2><p>Deployment complete. The board wants your signature.</p>' +
-      options
-        .map(
-          (id) =>
-            '<button class="buy policy" id="route' +
-            id +
-            '">' +
-            icon(3) +
-            '<div>' +
-            stories[id][0] +
-            '<small>' +
-            stories[id][2] +
-            '</small></div></button>',
-        )
-        .join(''),
-  )
-  options.forEach((id) => on('route' + id, () => confirmEnding(id)))
+  const story = stories[id]
+  const price = id === 'acquired' ? '<p class="mint">Offer · $' + fmt(scorecard(s).score) + '</p>' : ''
+  show('<div class="label">' + endingIcons[id] + story.from + '</div><h2>' + story.subject + '</h2>' +
+    '<p>' + story.message + '</p>' + price +
+    '<p>You can continue from here after the credits. Find this offer anytime under <b>Inbox → Endings</b>.</p>' +
+    '<div class="row endingActions">' + btn('cancelChoice', 'Maybe later', 'secondary') +
+    btn('approve', story.action, 'primary') + '</div>', true)
+  on('cancelChoice', closeModal)
+  on('approve', () => {
+    if (!conclude(s, id)) return
+    achievements()
+    save()
+    ending(true)
+  })
 }
 
 const branches = [
@@ -688,7 +710,86 @@ function synergyMail() {
     .map((c) => '<p><b>' + c.name + '</b><br>' + comboText(c) + '</p>')
     .join('')
 }
+function rememberDecision(offer, choice) {
+  const name = offer.product ? jobs[offer.product.id].name : offer.trainee?.name
+  const key = 'follow-' + offer.type + '-' + choice
+  if (s.callbacks.some(m => m.key === key) || s.letters.some(m => m.id === key)) return
+  const [subject, body] = [
+    [
+      ['Re: ' + name + ' backup', 'The backup worked. A few people had to sign up again. One of them got their old username back and would like us to have another outage.'],
+      ['Re: Full restore', 'You paid to save every account on ' + name + '. Including the one I made to test the delete button. We should probably talk about that button.'],
+    ], [
+      ['Re: Our new fans', 'You picked readers over cash for ' + name + '. We now have a fan club. They voted yesterday. They want the old version back.'],
+      ['Re: Sponsored feature', 'We took the money for ' + name + '. Mum bought a copy of the newsletter for everyone in the family. It’s an email. I don’t know who she paid.'],
+    ], [
+      ['Re: URGENT delivery', 'Thanks for waiting for the bigger payment. We got your rush delivery just in time for the meeting where we decided to move the launch to November.'],
+      ['Re: Pay us first', 'Smart call taking the smaller payment up front. The client just asked whether “thirty days” includes the days they were on holiday.'],
+    ], [
+      ['Re: Conference report', name + ' came back from the workshop and fixed a problem in six minutes. The talk explaining how is booked for two hours. Bring lunch.'],
+      ['Re: The tote bag', 'We took the conference money. ' + name + ' watched the recording at double speed and is now asking for the other half of the day off.'],
+    ],
+  ][offer.type][choice]
+  s.callbacks.push({ key, subject, body, due: s.history.length + 3 })
+}
+
+function returningMail() {
+  refreshClient(s)
+  const box = $('returnMail')
+  const client = s.returnClient
+  box.hidden = !client
+  box.replaceChildren()
+  if (!client) return
+  const id = client.id
+  const name = jobs[id].name
+  const active = s.repeatId === id
+  box.innerHTML = btn('clientRequest', (active ? 'In progress' : 'Returning client') +
+    ' · ' + name + ' ↗', client.read ? '' : 'unread')
+  on('clientRequest', () => {
+    client.read = true
+    $('clientRequest').classList.remove('unread')
+    indicators()
+    save()
+    const lines = [
+      'Could you put the soup back on the menu? We found the ladle.',
+      'We’re taking in raccoons. Could you change “Adopt a cat” to “Take a chance”?',
+      'Please let people order half a pizza. We have a plan for the other half.',
+      'Can you add a preview for bangs? Ideally before the wedding.',
+      'Please hide the answers. Especially from the man who writes the questions.',
+      'Someone found a phone. Could you send a notification to… hang on.',
+    ]
+    const requests = [
+      'Could you make the logo a bit bigger? Perfect. Now a bit smaller. Yes, like it was.',
+      'We need a “Do that again” button. We have no idea what we did but it was perfect.',
+      'Can we get a dark mode? The baby just fell asleep and I’m scared to open this.',
+      'Could you add an undo button? Ideally yesterday. I can explain.',
+      'Please move “Delete everything” a little further away from “Print”. I’ll hold.',
+      'Could the “Remind me tomorrow” button take weekends off? We’ve been seeing a lot of each other.',
+      'Can we add a search bar? We’ve lost the search bar.',
+      'Please make the loading screen less fun. People are complaining it’s too fast.',
+    ]
+    const ready = s.phase === 'choose' && s.promoted == null
+    const best = bestRating(s, id)
+    show('<div class="label">Returning client · Record ' + best + '★</div><h2>' + projectIcons[id] + name +
+      '</h2><p>“' + (lines[id] || requests[(id + s.history.filter(r => r.clientBonus).length) % requests.length]) +
+      '”</p><p class="mint">Replay with zero bugs for an extra ' + money(clientFee(s)) +
+      ' and +1★ up to ' + ratingCap(s) + '★.</p><p>' +
+      (active ? 'You’re already working on this one.' : ready ? 'All your tools are welcome.' : 'Finish your current project first.') +
+      ' Any clean replay counts.</p><div class="row">' + btn('laterClient', 'Close', 'secondary') +
+      (ready ? btn('startClient', 'Replay now', 'primary') : '') + '</div>', true)
+    on('laterClient', closeModal)
+    if (ready) on('startClient', () => {
+      closeModal()
+      home()
+      openProject(id)
+    })
+  })
+}
+
 function mailroom() {
+  returningMail()
+  for (const m of s.callbacks)
+    if (s.history.length >= m.due) letter(m.key, m.subject, m.body)
+  s.callbacks = s.callbacks.filter(m => s.history.length < m.due)
   letter(
     'welcome',
     'HR · Your first day',
@@ -725,6 +826,9 @@ function mailroom() {
   if (s.products.some(p => rent(p) < 0))
     letter('firstLoss', 'Portfolio · An app is losing money',
       'We rented a stadium. Both fans are sitting together. Losses eat into other subscriptions, but your savings are safe. Sell the app, grow it, or beat its best rating on a bug-free replay to get the crowd back.')
+  if (s.job === jobs.length)
+    letter('afterparty', 'Studio · All 96 contracts shipped',
+      'The client list is empty. We checked under the duck. You can replay any project, buy upgrades and aim for 10★ on all 96. Check Achievements for your remaining goals. You never need to keep rights. Career offers stay in your Inbox until you’re ready.')
   if (s.job >= 40)
     letter(
       'maintenance',
@@ -839,22 +943,36 @@ function achievements() {
     ([earned, name]) => earned && !s.badges.includes(name),
   )
   if (fresh.length) {
+    const completed = fresh.some(([, name]) => name === completionBadge)
     s.badges.push(...fresh.map(([, name]) => name))
+    if (completed) celebrateMastery()
     corner(
       'unlocks',
-      '★ Achievement unlocked',
-      fresh[0][1] + (fresh.length > 1 ? ' +' + (fresh.length - 1) : ''),
+      completed ? '★ 100% complete!' : '★ Achievement unlocked',
+      completed ? completionBadge :
+        fresh[0][1] + (fresh.length > 1 ? ' +' + (fresh.length - 1) : ''),
     )
   }
   $('tabs').children[5].hidden = !s.badges.length
+  $('goldStar').hidden = !s.badges.includes(completionBadge)
+  const progress = careerProgress(s)
+  const expanded = $('careerProgress').querySelector('details')?.open
+  const missing = careerBadges(s).filter(([earned, name]) => !earned && !s.badges.includes(name))
+  $('careerProgress').innerHTML = pair('Career completion', fmt(progress.completion) + '%', 'mint') +
+    (ratingCap(s) === 10 ? pair('10★ projects', perfectCount(s) + ' / ' + jobs.length) : '') +
+    pair('Endings', endingCount(s) + ' / ' + endingIds.length) +
+    '<details' + (expanded ? ' open' : '') + '><summary>How to reach 100%</summary>' +
+    progress.parts.map(([label, count, max]) => pair(label, count + ' / ' + max)).join('') +
+    missing.map(([, , goal]) => '<p>☆ ' + goal + '</p>').join('') +
+    '<p>Earn 10★ on all 96 projects. The Maintenance bot can help. Keeping rights and collecting endings are optional.</p></details>'
   $('trophies').innerHTML = badges
     .filter(([, name]) => s.badges.includes(name))
     .map(
-      ([, name, goal]) =>
-        '<div class="trophy earned"><b>★ ' +
+      ([, name, goal, id]) =>
+        '<div class="trophy earned"><b>' + (id ? endingIcons[id] : '★ ') +
         name +
         '</b><small>' +
-        goal +
+        (id ? 'Ending · ' + stories[id].title : goal) +
         '</small></div>',
     )
     .join('')

@@ -173,7 +173,7 @@ try {
     s.letters = s.letters.filter((m) => m.id !== 'flags' && m.id !== 'profiler')
     delete s.queue
     delete s.autoRepeat
-    if (s.endingLog.includes('acquired')) s.offerRead = true
+    migrateEndings(s)
     s.up[7] ??= 0
     s.skills[3] ??= 0
     awaySince = data.awaySince || 0
@@ -398,14 +398,7 @@ function squash(count) {
   }
 }
 function type(id) {
-  if (s.phase === 'end') {
-    if ($('denied'))
-      $('denied').textContent =
-        s.ending === 'independent'
-          ? '> New support ticket.'
-          : '> Permission denied.'
-    return
-  }
+  if (s.phase === 'end') return
   if (dialog.open || s.phase === 'choose' || (s.phase === 'review' && !s.bugs))
     return
   menu.open = false
@@ -465,7 +458,7 @@ document.addEventListener('keydown', (e) => {
     document.activeElement.matches('button:focus-visible,summary:focus-visible')
   )
     return
-  if (s.phase === 'choose' || (dialog.open && s.phase !== 'end')) return
+  if (s.phase === 'choose' || dialog.open) return
   e.preventDefault()
   type(e.code)
 })
@@ -691,17 +684,18 @@ function indicators() {
   )
   const inbox = $('tabs').children[4]
   const mail = !!(
+    (s.returnClient && !s.returnClient.read) ||
     $('letters').childElementCount ||
     $('news').childElementCount ||
     $('issue').childElementCount ||
-    (!$('offer').hidden && !s.offerRead)
+    s.invitations.some(id => !s.readInvitations.includes(id))
   )
   if (mail) s.inboxSeen = true
   inbox.hidden = false
   $('tabs').children[2].classList.toggle('notify',
     s.products.some(p => p.outage ? s.cash >= upkeep(p) :
       (rent(p) < 0 && p.age >= 3) || (primeSale(p) && cycle(p) === 5)))
-  $('emptyInbox').hidden = mail || !$('offer').hidden
+  $('emptyInbox').hidden = mail || !!s.returnClient || !$('endingMail').hidden
   $('tabs').children[0].classList.toggle(
     'notify',
     !!document.querySelector(
@@ -726,7 +720,6 @@ function selectTab(i) {
   if (i === 3) skillTree()
   if (i === 5 && !$('apps').hidden) $('unlocks').replaceChildren()
   if (i === 4) {
-    updateOffer()
     if (!$('apps').hidden) $('requests').replaceChildren()
     issueKey = null
     issue()
@@ -746,6 +739,7 @@ Array.from($('tabs').children).forEach(
         button.removeAttribute('aria-current')
       b.setAttribute('aria-current', 'page')
       $('apps').scrollTop = 0
+      if (i === 4) $('endingArchive').open = false
       selectTab(i)
       indicators()
     }),
@@ -1341,17 +1335,23 @@ function pickRepeat(selected, select) {
     .slice(0, s.job)
     .map((_, i) => playerRepeat(i))
     .reverse()
+  const perfect = rows.filter(r => r.best === 10)
+  const open = rows.filter(r => r.best < 10)
+  const atTopRank = ratingCap(s) === 10
+  if (atTopRank) open.sort((a, b) => a.best - b.best)
+  const hint = atTopRank
+    ? (open.length ? open.length + (open.length === 1 ? ' project left to perfect.' :
+        ' projects below 10★ · Lowest ratings first.') : 'All ' + rows.length + ' at 10★. Replay any of them for cash.')
+    : 'Replay a shipped project for another payout. Beat your record to earn the extra stars and ' +
+      (s.synergies.royalties ? 55 : 30) + '% more base pay. Your record never drops.'
   show(
     '<div class="historyHead"><div class="row"><h2>Choose a past project</h2>' +
       btn('ok', 'Close') +
-      '</div></div><small class="replayHelp">Replay a shipped project for another payout. ' +
-      'Beat your record to earn the extra stars and ' + (s.synergies.royalties ? 55 : 30) +
-      '% more base pay. Your record never drops.</small><div id="repeatList"></div>',
+      '</div></div><small class="replayHelp">' + hint + '</small><div id="repeatList"></div>',
     true,
   )
   on('ok', closeModal)
-  $('repeatList').innerHTML = rows
-    .map(
+  const rowsHtml = entries => entries.map(
       ({ id, job, best, stars, net, chance, audited }) =>
         '<button data-job="' +
         id +
@@ -1363,15 +1363,15 @@ function pickRepeat(selected, select) {
         job.name +
         '<small>' +
         short(job.target) +
-        ' lines · Your record ' + best + '★</small><small>' +
-        'If bug-free ' + stars + '★' +
+        ' lines · Your record ' + best + '★</small>' +
+        (best === 10 ? '' : '<small>If bug-free ' + stars + '★' +
         (best >= ratingCap(s)
           ? ' · Rank limit reached'
           : chance === 1 ? ' · Beta bonus included'
           : chance ? ' · 1 in 3 chance of +1★'
           : audited > stars && audited > best ? ' · ' + audited + '★ with audit'
           : stars <= best ? ' · No extra stars yet' : '') +
-        '</small>' + (comebacks.has(id) && best < ratingCap(s)
+        '</small>') + (comebacks.has(id) && best < ratingCap(s)
           ? '<small class="mint">Beat your record with no bugs to win back users and reopen the premium sale</small>' : '') +
         termLabel(id) + '</span><b>' +
         money(net) +
@@ -1381,6 +1381,9 @@ function pickRepeat(selected, select) {
         '</b></button>',
     )
     .join('')
+  $('repeatList').innerHTML = rowsHtml(open) +
+    (perfect.length ? '<details id="perfectProjects"><summary>10★ projects · ' +
+      perfect.length + '</summary><div>' + rowsHtml(perfect) + '</div></details>' : '')
   $('repeatList').onclick = (e) => {
     const button = e.target.closest('button[data-job]')
     if (!button) return
@@ -1389,12 +1392,28 @@ function pickRepeat(selected, select) {
     $('repeat').focus({ preventScroll: true })
   }
 }
+function openProject(id) {
+  if (!start(s, id)) return
+  expires = 0
+  lastPaint = ''
+  samples = [[performance.now(), s.total]]
+  $('editor').querySelector('.pop')?.remove()
+  $('board').replaceChildren()
+  $('projectApp').scrollTop = 0
+  render()
+  save()
+}
 function board() {
   const r = s.history.at(-1)
   const upcoming = jobs[s.job]
-  const nextBill = invoice({ ...s, license: s.keepRights && canLicense(s) })
+  const nextBill = upcoming && invoice({ ...s, license: s.keepRights && canLicense(s) })
   const selected = Number($('older')?.value ?? r.job)
   let id = selected < s.job ? selected : r.job
+  if (!upcoming && bestRating(s, id) === 10 && selected === r.job) {
+    // When a replay reaches 10★, offer another unfinished job.
+    const next = jobs.findIndex((_, i) => bestRating(s, i) < 10)
+    if (next !== -1) id = next
+  }
   const newPoint = milestones.some(
     (m) => s.stars >= m && s.stars - (r.earnedStars ?? 0) < m,
   )
@@ -1405,6 +1424,7 @@ function board() {
   )
   $('board').innerHTML =
     '<div class="releaseNews">' +
+    (r.clientBonus ? '<small class="mint">Returning client +' + money(r.clientBonus) + (r.clientStar ? ' · +1★' : '') + '</small>' : '') +
     (r.betaStar ? '<small class="mint">Beta testers +1★</small>' : '') +
     (newPoint && unused(s)
       ? '<button id="spendPoint">+1 skill point ↗</button>'
@@ -1414,7 +1434,8 @@ function board() {
         unlocked.map((t) => t.name).join(', ') +
         '</small>'
       : '') +
-    '</div><div class="offers"><button id="next"><span class="label">New contract</span><b>' +
+    '</div><div class="offers"><button id="next">' +
+    (upcoming ? '<span class="label">New contract</span><b>' +
     projectIcons[s.job] +
     upcoming.name +
     '</b>' +
@@ -1424,7 +1445,9 @@ function board() {
     ' · ' +
     nextBill.stars +
     '★' + termLabel(null) +
-    (referenceReady(s) ? '<small style="display:block;color:inherit">Reference · +75% output</small>' : '') +
+    (referenceReady(s) ? '<small style="display:block;color:inherit">Reference · +75% output</small>' : '')
+    : '<span class="label">Earth saved!</span><b>View endings ↗</b>' +
+      fmt(careerProgress(s).completion) + '% complete · ' + endingCount(s) + '/' + endingIds.length + ' endings') +
     '</button>' +
     '<button id="older" aria-haspopup="dialog"></button><button id="repeat"></button></div>'
   const refresh = (chosen) => {
@@ -1449,7 +1472,7 @@ function board() {
       (stars > best
         ? ' · +' + (stars - best) + '★ if bug-free'
         : best >= ratingCap(s)
-          ? ' · Rank limit reached'
+          ? (best === 10 ? ' · Perfect!' : ' · Rank limit reached')
           : chance ? ' · 1 in 3 for +1★ if bug-free'
           : audited > best ? ' · Audit + no bugs for +' + (audited - best) + '★'
           : ' · No extra stars yet') +
@@ -1457,20 +1480,16 @@ function board() {
   }
   on('older', () => pickRepeat(id, refresh))
   refresh(id)
-  const open = (id) => {
-    if (!start(s, id)) return
-    expires = 0
-    lastPaint = ''
-    samples = [[performance.now(), s.total]]
-    $('editor').querySelector('.pop')?.remove()
-    $('board').replaceChildren()
-    $('projectApp').scrollTop = 0
-    render()
-    save()
-  }
   if ($('spendPoint')) on('spendPoint', () => $('tabs').children[3].click())
-  on('next', () => open(s.job))
-  on('repeat', () => open(id))
+  on('next', () => {
+    if (upcoming) return openProject(s.job)
+    $('tabs').children[4].click()
+    const archive = $('endingArchive')
+    archive.open = !archive.hidden
+    const target = $('endingMail').hidden ? archive : $('endingMail')
+    $('apps').scrollTop += target.getBoundingClientRect().top - $('apps').getBoundingClientRect().top
+  })
+  on('repeat', () => openProject(id))
 }
 function render() {
   $('sound').textContent = sound ? 'Sound on' : 'Sound off'
@@ -1486,8 +1505,6 @@ function render() {
     home()
   }
   $('abandon').hidden = !s.job || s.phase === 'choose'
-  $('offer').hidden = !endings(s).includes('acquired')
-  updateOffer()
   room()
   $('installed')
     .querySelectorAll('[id^=perk]')
@@ -1495,6 +1512,7 @@ function render() {
   perks()
   news()
   mailroom()
+  endingMail()
   const choosing = s.phase === 'choose'
   $('board').hidden = !choosing
   $('work').inert = choosing
@@ -1566,6 +1584,7 @@ function billHtml(r, preview = false) {
       r.bugs ? 'orange' : '',
     ) +
     (r.payroll ? pair('Team payroll', '−$' + fmt(r.payroll)) : '') +
+    (r.clientBonus ? pair('Returning client' + (r.clientStar ? ' +1★' : ''), '+$' + fmt(r.clientBonus), 'mint') : '') +
     (r.improvement ||
     (preview && s.repeatId != null && r.potential > bestRating(s, s.repeatId))
       ? pair('Rating improvement', '+$' + fmt(r.improvement), 'mint')
@@ -1597,12 +1616,6 @@ on('abandon', () =>
     },
   ),
 )
-on('offer', () => {
-  s.offerRead = true
-  indicators()
-  save()
-  confirmEnding('acquired')
-})
 on('reviewShip', openShipping)
 function openShipping() {
   if (s.phase !== 'review' || dialog.open) return
@@ -1637,7 +1650,7 @@ function openShipping() {
     )
     $('ship').textContent = 'Ship · ' + money(bill.net)
     if (!canLicense(s)) return
-    $('terms').title =
+    $('terms').title = s.job === jobs.length ? 'Trade 25% of this payout for subscriptions.' :
       'Trade 25% of this payout for subscriptions. Premium sale offers start after three new releases.'
     $('terms').setAttribute('aria-pressed', String(s.license))
     $('terms').textContent = s.license ? '☑ Keep rights' : '☐ Keep rights'
@@ -1666,19 +1679,25 @@ function confirmShipping() {
   const oldHuman = human(s)
   collect(s)
   const report = ship(s, null)
-  if (s.phase !== 'end') {
-    customerFeedback(report)
-    if (report.returningUsers)
-      corner('actionFeedback', j.name + ' · Comeback', '+' + fmt(report.returningUsers) + ' users · Premium offer reopened')
-  }
+  customerFeedback(report)
+  shipmentSurprise(report)
+  if (report.returningUsers)
+    corner('actionFeedback', j.name + ' · Comeback', '+' + fmt(report.returningUsers) + ' users · Premium offer reopened')
   achievements()
   save()
-  beep(960, 0.24)
-  if (s.phase === 'end') return ending()
+  if (s.job === jobs.length && !report.repeat) {
+    // A short final chord, with no delay before the next choice.
+    beep(523, 0.35)
+    beep(659, 0.42)
+    beep(784, 0.55)
+  } else if (report.stars === 10 && report.earnedStars) {
+    beep(784, 0.18)
+    beep(1175, 0.3)
+  } else beep(960, 0.24)
   samples = [[performance.now(), s.total]]
   expires = 0
   render()
-  if (j.finale) {
+  if (s.promoted != null) {
     // Persist the choice as pending so reloading cannot lose a promotion.
 
     return promotion(j.rank)
@@ -1767,6 +1786,7 @@ function restart(endingLog) {
   s = { ...initial(), endingLog }
   $('unlocks').replaceChildren()
   $('requests').replaceChildren()
+  $('crt').querySelectorAll('.confetti,.danceBot').forEach(el => el.remove())
   tab = 0
   selectedBranch = 0
   home()
@@ -1784,56 +1804,343 @@ function restart(endingLog) {
   save()
   window.scrollTo(0, 0)
 }
-function ending() {
-  if (!s.ending) return finaleMenu()
-  if (s.ending === 'acquired') {
-    show(
-      '<div class="label">Acquisition</div><h2>Studio acquired</h2>' +
-        scoreHtml(s.offerCard ?? scorecard(s)) +
-        '<p>The buyer has renamed your studio a “family” and changed the locks. You can return with your career and balance unchanged.</p>' +
-        btn('backEnding', 'Continue career', 'primary'),
-    )
-    on('backEnding', () => {
-      s.ending = null
-      s.phase = 'choose'
-      commitChange()
-    })
-    return
+// A tiny stage in the monitor. All positions are whole pixels, including the dance steps.
+function curtainCall(id) {
+  const stage = $('curtain')
+  const ctx = stage.getContext('2d')
+  const ink = '#17182f', gold = '#ffdb77', mint = '#85ffcb', pink = '#ff829a', sky = '#84dafa'
+  const palette = [mint, pink, gold, sky, '#bea0ff']
+  const rect = (x,y,w,h,color) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x,y,w,h)
   }
-  const story = stories[s.ending]
-  const seen = s.endingLog.filter((id) => id !== 'acquired').length
-  show(
-    '<div class="label">Career complete · ' +
-      seen +
-      (seen === 1 ? ' ending' : ' endings') +
-      ' seen</div><h2>' +
-      story[1] +
-      '</h2><p>' +
-      story[3] +
-      '</p>' +
-      scoreHtml(scorecard(s)) +
-      '<div class="credits">' +
-      pair('You', fmt(s.total - s.auto - s.ai - s.team)) +
-      pair('Team', fmt(s.team)) +
-      pair('AI prompts', fmt(s.ai)) +
-      pair('Agents', fmt(s.auto)) +
-      (s.products.length || s.passiveCash
-        ? pair('Portfolio income', money(s.passiveCash))
-        : '') +
-      pair('Bug deductions', '$' + fmt(s.lost)) +
-      pair('Final balance', money(s.cash)) +
-      '</div><p id="denied"></p>' +
-      btn('backEnding', 'Revisit decision', 'secondary') +
-      '<p></p><div class="row">' +
-      btn('past', 'History', 'secondary') +
-      btn('endHelp', 'Help', 'secondary') +
-      '</div>',
-  )
-  on('backEnding', () => {
-    s.ending = null
-    save()
-    ending()
+  function disk(x,y,r,color) {
+    for (let dy = -r; dy <= r; dy++) {
+      const dx = Math.floor(Math.sqrt(r*r - dy*dy))
+      rect(x-dx,y+dy,dx*2+1,1,color)
+    }
+  }
+  function guest(x,y,i,robot,step) {
+    const color = palette[i % 5]
+    const skin = robot ? '#d2f3ff' : ['#ffc48f','#c77854','#ffe2b7'][i%3]
+    const beat = (step + i) % 4
+    const lift = beat === 1 || beat === 3
+    rect(x-7,y,15,2,'#15152b')
+    for (const d of [-1,1]) {
+      const kick = beat === d+1
+      rect(x+d*2-1,y-6,3,5,ink)
+      rect(x+d*(kick ? 4 : 2)-2,y-(kick ? 3 : 1),5,2,skin)
+    }
+    y -= lift ? 2 : 0
+    x += beat === 2 ? 1 : beat === 0 ? -1 : 0
+    for (const d of [-1,1]) {
+      const up = lift || beat === d+1
+      rect(x+d*5-1,y-10,3,3,color)
+      rect(x+d*7-1,y-(up ? 13 : 9),3,5,skin)
+    }
+    rect(x-4,y-11,9,7,color)
+    rect(x-1,y-10,2,4,ink)
+    rect(x-5,y-19,11,8,skin)
+    if (robot) {
+      rect(x,y-22,1,3,sky)
+      rect(x-1,y-23,3,2,pink)
+      rect(x-6,y-17,13,5,ink)
+      for (const d of [-2,2]) rect(x+d-1,y-16,2,3,mint)
+    } else {
+      const hair = [ink,'#8f462e','#583461',gold][i%4]
+      rect(x-5,y-21,11,4,hair)
+      rect(x-6,y-19,3,6,hair)
+      if (i%2) rect(x-4,y-23,6,3,hair)
+      for (const d of [-2,2]) rect(x+d,y-16,1,2,ink)
+      rect(x,y-13,2,1,'#993e42')
+    }
+  }
+  function duck(x,y) {
+    rect(x-5,y-3,10,4,gold)
+    rect(x+1,y-7,5,5,gold)
+    rect(x+4,y-6,1,1,ink)
+    rect(x+5,y-4,3,2,'#ff9348')
+    rect(x-6,y-4,2,2,gold)
+  }
+  const boat = id === 'acquired', solo = id === 'independent'
+  const orbit = id === 'replaced', cafe = id === 'homecoming'
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  let frame = 0
+  function paint() {
+    if (!stage.isConnected) return
+    const t = frame++
+    rect(0,0,240,64,ink)
+    if (boat || solo) {
+      ;['#784f83','#bb6784','#fa917a','#ffbd75'].forEach((c,i) => rect(0,10*i,240,10,c))
+      disk(57,31,15,'#fff2ab')
+      rect(0,39,240,25,'#256187')
+      for (let i=0;i<50;i++) {
+        const x = (i*37+t)%240
+        rect(x,39+i*13%25,3+i%11,1,Math.abs(x-55)<19 ? gold : '#62a6b0')
+      }
+      if (boat) {
+        const y = 44 + (t%6<3 ? 0 : 1)
+        for(let i=0;i<8;i++) rect(87+i,y+i,66-2*i,1,i<6 ? '#fff1cb' : pink)
+        rect(123,y-37,2,37,ink)
+        for(let i=0;i<31;i++) rect(126,y-35+i,i,1,i%10<3 ? pink : '#fff1cb')
+        guest(108,y-2,0,false,Math.floor(t/3))
+        duck(180,51+t%2)
+      } else {
+        rect(75,48,90,16,'#e99863')
+        rect(68,45,104,4,gold)
+        guest(118,44,1,false,Math.floor(t/2))
+        duck(141,44-t%3)
+        rect(90,36,9,9,'#fff5cd')
+        rect(98,38,4,5,'#fff5cd')
+        for(let i=0;i<3;i++) rect(91+(t+i)%4,32-i*4,4,2,'#ffdcbe')
+      }
+    } else {
+      for(let i=0;i<54;i++) rect(i*73%240,i*13%44,1,1,(i+t)%6 ? '#7976b0' : gold)
+      if (orbit) {
+        disk(120,54,49,sky)
+        disk(120,55,47,'#346aca')
+        for(let i=0;i<21;i++) rect(90+i*17%47,17+i*7%25,12,4,i%3 ? '#4acb9e' : '#dbfbff')
+      } else if (cafe) {
+        for(let i=0;i<6;i++) {
+          rect(40*i+2,5,36,44,'#a24d50')
+          rect(40*i+5,9,30,38,'#ffac67')
+          rect(40*i+7,11,26,34,'#673958')
+          rect(40*i+19,10,2,36,'#ffac67')
+        }
+        for(let i=0;i<24;i++) rect(i*10,0,10,9+i%2*3,i%2 ? '#f66165' : '#fff3bf')
+      } else {
+        for(let i=0;i<20;i++) {
+          const y = 14+i*17%22
+          rect(12*i,y,11,51-y,'#383361')
+          for(let j=y+2;j<48;j+=5) rect(12*i+2,j,6,2,palette[(j+i)%5])
+        }
+      }
+      rect(0,51,240,13,'#392942')
+      for(let i=0;i<16;i++) rect(i*15,51,14,2,palette[(i+Math.floor(t/3))%5])
+      const count = cafe ? 10 : orbit ? 8 : id === 'singularity' ? 5 : 3
+      for(let i=0;i<count;i++) {
+        const x = 120+(2*i-count+1)*11
+        guest(x,50+i%2*7,i,id === 'singularity' ? i!==2 : (cafe || orbit) && i%3===1,t)
+      }
+      if (cafe) duck(120,62-t%3)
+      if (orbit || cafe) for(let i=0;i<(cafe ? 44 : 22);i++)
+        rect((i*71+t)%240,(i*17+t*2)%48,2,3,palette[i%5])
+    }
+    if (!reduced) setTimeout(paint, 155)
+  }
+  paint()
+}
+
+function celebrateMastery() {
+  const career = s
+  ;[523,659,784,1047,988,1175,1319,1568].forEach((note,i) => setTimeout(() => {
+    if (career === s && s.phase !== 'end') beep(note, i === 7 ? .65 : .26)
+  }, i * 120))
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const layer = document.createElement('div')
+  layer.className = 'confetti'
+  layer.setAttribute('aria-hidden','true')
+  for (let i=0; i<72; i++) {
+    const bit = document.createElement('i')
+    bit.style.left = (i * 37 % 100) + '%'
+    bit.style.background = ['#ffda63','#88ffce','#ff8a91','#91dfff','#bd99fd'][i%5]
+    bit.style.animationDelay = (i * 41 % 930) + 'ms'
+    bit.style.animationDuration = (1400 + i * 73 % 950) + 'ms'
+    layer.append(bit)
+  }
+  $('crt').append(layer)
+  setTimeout(() => layer.remove(), 3400)
+}
+
+function shipmentSurprise(report, random = Math.random) {
+  if (s.history.length < 6 || report.bugs) return
+  if (report.stars >= 5 && random() < .08) {
+    const dancer = document.createElement('div')
+    dancer.className = 'danceBot'
+    dancer.setAttribute('aria-hidden', 'true')
+    dancer.innerHTML = '<svg viewBox="0 0 20 20" shape-rendering="crispEdges">' +
+      '<path fill="#14212e" d="M8 0h4v3h5v5h3v6h-4v3h2v3H2v-3h2v-3H0V8h3V3h5z"/>' +
+      '<path fill="#c6efff" d="M4 4h12v7H4zM5 12h10v4H5zM1 9h2v4H1zM17 9h2v4h-2zM3 17h5v2H3zM12 17h5v2h-5z"/>' +
+      '<path fill="#162137" d="M5 5h10v5H5z"/><path fill="#78ffd9" d="M7 6h2v3H7zM11 6h2v3h-2z"/>' +
+      '<path fill="#ff8067" d="M9 1h2v2H9zM8 13h4v2H8z"/></svg>'
+    $('crt').append(dancer)
+    setTimeout(() => dancer.remove(), 2200)
+  }
+  if (random() < .008 && !s.letters.some(m => m.id === 'unusualRequest'))
+    letter('unusualRequest', 'Re: Please disregard my last 46 emails',
+      'We found the problem with ' + jobs[report.job].name + '. The cat was asleep on Enter. We have moved him to a less senior position.')
+}
+
+function careerTitle(card) {
+  if (card.completion === 100) return 'The One Who Finished the Internet'
+  if (s.job === jobs.length) return 'Planetary Tech Support'
+  if (!s.job) return 'Intern of the Month'
+  if (s.history.filter(r => r.clientBonus).length >= 5) return 'One More Tiny Change Specialist'
+  if (s.products.length >= 5) return 'Landlord of the Internet'
+  if (s.team > s.total / 2) return 'Chief Delegation Officer'
+  if (s.ai + s.auto > s.total / 2) return 'Assistant to the Machines'
+  if (s.history.every(r => !r.bugs)) return 'The Bug Whisperer'
+  return s.job >= 16 ? 'Professional Keyboard Athlete' : 'Local Computer Person'
+}
+
+// Draw at export resolution. No screenshots, external assets or player data leave the device.
+function careerPicture(card, title) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1200
+  canvas.height = 720
+  const ctx = canvas.getContext('2d')
+  const ink = '#15182c', mint = '#87f6c6', gold = '#ffdb78', white = '#fff3d7'
+  const rect = (x,y,w,h,c) => {
+    ctx.fillStyle = c
+    ctx.fillRect(x*6,y*6,w*6,h*6)
+  }
+  function text(value,x,y,size,color=white,align='left',limit=180) {
+    ctx.font = 'bold ' + size + 'px monospace'
+    ctx.textAlign = align
+    ctx.fillStyle = color
+    ctx.fillText(value,x*6,y*6,limit*6)
+  }
+  rect(0,0,200,120,ink)
+  rect(2,2,196,116,mint)
+  rect(3,3,194,114,ink)
+  ;['#352951','#513463','#8a4877','#d26578','#fe976d'].forEach((c,i) => rect(3,3+i*8,194,8,c))
+  for (let i=0;i<31;i++) rect(5+i*43%190,5+i*7%22,1,1,'#ffecbe')
+  for (let y=-13;y<=13;y++) {
+    const r = Math.floor(Math.sqrt(169-y*y))
+    if (y<4 || y%3) rect(155-r,24+y,2*r+1,1,gold)
+  }
+  for (let x=3; x<197; x+=9) {
+    const y = x >= 156 && x <= 183 ? 20 : 24 + x*13%14
+    rect(x,y,Math.min(11,197-x),44-y,'#302840')
+    if (x%4 === 0) rect(x+4,y-5,1,5,ink)
+    for (let j=y+2;j<40;j+=4)
+      for (let k=1;k<8;k+=3)
+        if ((j+x+k)%5 && x+k<196 && !(x+k>=164 && x+k<=183 && j>=27)) rect(x+k,j,2,2,(j+k)%3 ? '#986693' : gold)
+  }
+  rect(3,42,194,4,ink)
+  rect(10,9,92,14,ink)
+  text('LINES OF WORK',14,20,60,mint)
+  // Duck on the roof, with a crown for a complete career.
+  const pixels = [
+    '      ######     ','     #yyyyyy#    ','     #yyyyky#    ',
+    '     #yyyyyyyooo ',' #    #yyyyy#    ',' #y####yyyy#     ',
+    ' #yyyyyyyyyy#    ','  #yoooooyyy#    ','   #yyyyyyy#     ','    #######      ',
+  ]
+  function stamp(rows,x,y) {
+    rows.forEach((row,j) => [...row].forEach((v,i) => {
+      if (v !== ' ') rect(x+i,y+j,1,1,({'#':ink,y:gold,k:ink,o:'#ff864e'})[v])
+    }))
+  }
+  stamp(pixels,166,33)
+  if (card.completion === 100) stamp(['y  y  y','yy y yy','yyyyyyy','ooooooo'],171,29)
+  text(title,100,56,49,white,'center')
+  text('COMPANY VALUE',100,65,29,mint,'center')
+  text('$' + fmt(card.score),100,78,78,gold,'center')
+  rect(10,83,180,1,'#3b465c')
+  const stats = [
+    ['COMPLETE',card.completion + '%'],['STARS',s.stars + '/' + jobs.length*10],
+    ['ENDINGS',card.endingsSeen + '/' + endingIds.length],['PLAY TIME',clock(card.elapsed)],
+  ]
+  stats.forEach(([label,value],i) => {
+    text(label,31+46*i,92,28,mint,'center')
+    text(value,31+46*i,101,39,white,'center',43)
   })
+  text('nunogois.github.io/lines-of-work',100,113,28,'#b3b4d7','center')
+  return canvas
+}
+
+function showCareerCard(back) {
+  const card = scorecard(s)
+  const title = careerTitle(card)
+  const canvas = careerPicture(card,title)
+  show('<section class="careerCard" aria-label="Career card"><div class="row">' +
+    btn('cardBack','Back','secondary') +
+    '<button class="small secondary" id="cardShare" hidden>Share</button>' +
+    '<a class="small primary" id="cardDownload" download="lines-of-work.png">Save PNG</a></div>' +
+    '<small role="status" id="cardStatus"></small><img id="cardPreview"></section>')
+  const preview = $('cardPreview')
+  preview.alt = title + ' · Company value $' + fmt(card.score) + ' · ' + card.completion +
+    '% complete · ' + s.stars + ' stars · ' + card.endingsSeen + ' endings · ' + clock(card.elapsed)
+  preview.src = $('cardDownload').href = canvas.toDataURL('image/png')
+  on('cardBack',back)
+  dialog.oncancel = e => { e.preventDefault(); back() }
+  if (!navigator.share || !navigator.canShare) return
+  canvas.toBlob(blob => {
+    if (!blob || !preview.isConnected) return
+    const data = {title: 'Lines of Work', files:[new File([blob],'lines-of-work.png',{type:'image/png'})]}
+    if (!navigator.canShare(data)) return
+    $('cardShare').hidden = false
+    on('cardShare', async () => {
+      try {
+        await navigator.share(data)
+      } catch (error) {
+        if (preview.isConnected && error.name !== 'AbortError')
+          $('cardStatus').textContent = 'Sharing is unavailable. Use Save PNG instead.'
+      }
+    })
+  })
+}
+
+function highlightReel() {
+  const most = s.history.reduce((a,b) => b.net > a.net ? b : a)
+  const fixed = s.history.reduce((n,r) => n + Math.max(0,(r.found || 0) - r.bugs),0)
+  const returns = s.history.filter(r => r.clientBonus).length
+  const lines = [
+    ['You', s.total - s.auto - s.team - s.ai], ['Your team', s.team],
+    ['AI assistants', s.ai], ['The agents', s.auto],
+  ].sort((a,b) => b[1]-a[1])
+  const quip = returns ? 'You answered ' + returns + (returns === 1 ? ' “quick favor.”' : ' “quick favors.”') + ' Word got out.' :
+    lines[0][0] === 'You' ? 'Your keyboard has requested a transfer.' :
+    lines[0][0] === 'Your team' ? 'Your team did the typing. You did the very important nodding.' :
+    'The machines wrote the most code. You still had to click “I agree.”'
+  return '<p>' + quip + '</p><div class="reel">' +
+    pair('Biggest payday', jobs[most.job].name + ' · ' + money(most.net)) +
+    pair('Most code written by', lines[0][0] + ' · ' + short(lines[0][1]) + ' lines') +
+    (returns ? pair('Encore requests filled', fmt(returns)) : '') +
+    pair('Bugs evicted', fmt(fixed)) + '</div>'
+}
+
+function ending(celebrate = false) {
+  const story = stories[s.ending]
+  const card = scorecard(s)
+  show(
+    '<section class="finale"><div class="row"><b class="mint">' + endingIcons[s.ending] + endingBadges[s.ending] +
+    '</b><small>You got ' + card.endingsSeen + '/' + endingIds.length + ' endings</small></div>' +
+    '<canvas id="curtain" aria-hidden="true" width="240" height="64"></canvas>' +
+    '<h2>' + story.title + '</h2><p>' + story.story + '</p>' +
+    '<b class="mint">Thank you for playing!</b>' +
+    '<p>Continue to try other offers in your Inbox. Replay these credits under Endings. You keep your progress.</p>' +
+    btn('backEnding', 'Continue career', 'primary') +
+    btn('endingCard', 'Career card', 'secondary') +
+    '<h3>Your career highlights</h3>' + highlightReel() +
+    '<details><summary>Score · ' + money(card.score) + ' · ' + card.completion + '% complete</summary>' +
+    scoreHtml(card) + '</details>' +
+    '<details><summary>Who wrote the code?</summary>' +
+    pair('You', fmt(s.total - s.auto - s.ai - s.team)) +
+    pair('Team', fmt(s.team)) +
+    pair('AI prompts', fmt(s.ai)) +
+    pair('Agents', fmt(s.auto)) +
+    (s.products.length || s.passiveCash ? pair('Portfolio income', money(s.passiveCash)) : '') +
+    pair('Bug deductions', '$' + fmt(s.lost)) +
+    pair('Final balance', money(s.cash)) +
+    '</details><div class="row">' +
+    btn('past', 'History', 'secondary') + btn('endHelp', 'Help', 'secondary') + '</div></section>',
+  )
+  curtainCall(s.ending)
+  if (celebrate === true) {
+    const canvas = $('curtain')
+    const notes = [392,494,587,784,659,784,988,1175].slice(0, 3 + endingIds.indexOf(s.ending))
+    notes.forEach((note,i) => setTimeout(() => {
+      if (canvas.isConnected) beep(note, 0.26)
+    }, i * 120))
+  }
+  on('backEnding', () => {
+    resumeCareer(s)
+    home()
+    samples = [[performance.now(), s.total]]
+    commitChange()
+  })
+  on('endingCard', () => showCareerCard(ending))
   on('past', historyScreen)
   on('endHelp', showHelp)
 }
@@ -1843,7 +2150,7 @@ function historyScreen() {
   show(
     '<div class="row historyHead"><h2>History</h2>' +
       btn('ok', 'Close') +
-      '</div><p>' +
+      '</div>' + btn('historyCard', 'Career card', 'secondary') + scoreHtml(scorecard(s)) + '<p>' +
       s.history.length +
       ' shipped · ' +
       clock(time) +
@@ -1907,6 +2214,7 @@ function historyScreen() {
       '</div>',
     true,
   )
+  on('historyCard', () => showCareerCard(historyScreen))
   on('ok', s.phase === 'end' ? ending : closeModal)
   if (s.phase === 'end')
     dialog.oncancel = (e) => {
@@ -1926,6 +2234,7 @@ function showHelp() {
       (s.job
         ? '<p>On replays, only stars above your record count. Each bug-free release helps your next attempt. Beat your record for ' + (s.synergies.royalties ? 55 : 30) + '% extra pay. The first four different projects you improve each bring equipment discounts one contract closer.</p>'
         : '') +
+      '<p>Career offers arrive in your Inbox after 32 contracts. Opened offers stay under Inbox → Endings. Continue after the credits to see the others. All 96 projects stay open for replays.</p>' +
       '<p>Progress ' +
       (storageOK ? 'saves locally.' : 'cannot be saved in this browser.') +
       ' Menus pause coding. Your score rewards faster deliveries. Planning and background work count toward time played. Work continues across tabs. Choose Work or press Escape to return. Orange dots flag affordable upgrades, new Studio choices, portfolio alerts, spendable points and unread mail.</p>' +
@@ -1961,7 +2270,6 @@ setInterval(() => {
     const second = Math.floor(s.playSeconds)
     s.playSeconds += dt
     if (second !== Math.floor(s.playSeconds)) {
-      if (menu.open || tab === 4) updateOffer()
       if (second % 10 === 9) save()
     }
   }
@@ -1975,7 +2283,6 @@ setInterval(() => {
     save()
   }
   if (paid) {
-    updateOffer()
     $('cash').textContent = money(s.cash)
     shop()
     for (const button of $('specials').children) {
