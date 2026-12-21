@@ -2115,6 +2115,10 @@ dialog .small {
 #actionFeedback {
   bottom: 3%;
 }
+/* Keep the review timer and Ship button clear of transient messages. */
+#projectApp:not([hidden]):has(#patchBar:not([hidden])) ~ :is(#requests, #actionFeedback) {
+  bottom: 42%;
+}
 #actionFeedback {
   left: 1.6%;
   right: auto;
@@ -2345,7 +2349,28 @@ dialog .small {
 #studio .switch { margin: 0; gap: .2em; flex-wrap: wrap; }
 #studio .switch button { flex: 1 0 auto; padding: .6em .2em; }
 #studio .studioBody p { margin: .5em 0 0; }
-#studio #keepReviews { margin-top: .55em; }
+#studio #keepReviews {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  margin-top: .55em;
+  text-align: left;
+}
+#keepReviews svg {
+  flex: none;
+  width: 1.4em;
+  height: 1.4em;
+  border: 2px solid #b7d3cb;
+  border-radius: 3px;
+  background: #102928;
+  fill: none;
+}
+#keepReviews[aria-pressed="true"] svg {
+  background: var(--mint);
+  border-color: var(--mint);
+  stroke: #102928;
+  stroke-width: 3;
+}
 #studio .studioBody .row { padding: .2em 0; }
 #studio .studioBody b { color: #e0f6e8; }
 #studio .teamHeading { font-weight: bold; padding: .35em 0; }

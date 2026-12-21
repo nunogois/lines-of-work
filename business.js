@@ -91,12 +91,13 @@ function portrait(i, trait) {
 function salesText(c) {
   if (salesLocked(s))
     return c.role === 2
-      ? 'Earns extra pay for this job. Switch roles after shipping.'
+      ? 'Earns extra pay. Keep rights to trade half the Sales bonus for more users.'
       : 'Choose Sales before you start typing'
   return (
     '+$' +
     fmt(salesFee(s, c)) +
-    (s.phase === 'choose' ? ' on the next new contract' : ' on this project')
+    (s.phase === 'choose' ? ' on the next new contract.' : ' on this project.') +
+    ' Keep rights to trade half for more users.'
   )
 }
 function updateSales() {
@@ -104,7 +105,9 @@ function updateSales() {
   if (!status) return
   const locked = salesLocked(s)
   const bonus = s.salesBonus ?? salesQuote(s)
-  const label = (bonus ? 'Sales +$' + fmt(bonus) +
+  const publishing = (s.phase === 'choose' ? s.keepRights : s.license) && canLicense(s)
+  const label = (bonus ? 'Sales +$' + fmt(publishing ? Math.round(bonus / 2) : bonus) +
+    (publishing ? ' and more users' : '') +
     (s.phase === 'choose' ? ' on next new job' : '') + ' · ' : '') +
     (locked ? (bonus ? 'Locked until shipping' : 'Sales locked until shipping')
       : 'Set Sales before coding')
@@ -221,9 +224,9 @@ function portfolio() {
         const wait = s.job === jobs.length ? 0 : Math.max(0, 3 - p.age)
         const sale = wait ? 'Sell in ' + wait + (wait === 1 ? ' release' : ' releases') :
           'Sell · ' + money(salePrice(s, p))
-        const growth = grownUsers(p) > Math.ceil(p.users * 1.7)
+        const growth = grownUsers(p) > campaignUsers(p)
           ? 'Win back ' + short(grownUsers(p) - p.users)
-          : 'Grow 70%'
+          : 'Grow ' + (p.growth ?? 70) + '%'
         return (
           '<div class="product"><div><b>' + projectIcons[p.id] + jobs[p.id].name + ' · ' + bestRating(s, p.id) + '★' +
           '</b><small>' + fmt(p.users) + ' users · ' + netLabel(income) +
@@ -332,6 +335,11 @@ const headlineTitles = [
   'Rush order',
   'Developer conference',
 ]
+function headlineTitle(offer) {
+  if (offer.double) return 'Double rush fee'
+  if (offer.type === 1 && offer.users >= offer.product.users) return 'Going viral'
+  return headlineTitles[offer.type]
+}
 function headlineMessage(offer) {
   const takeCash = () => ['Take ' + money(offer.cash) + ' now', ['Paid immediately']]
   switch (offer.type) {
@@ -367,7 +375,9 @@ function headlineMessage(offer) {
       }
     default:
       return {
-        copy: '“We need it today. We can pay now, or more when you deliver. Please ignore the part of the email below where I said next month.”',
+        copy: offer.double
+          ? '“We’ll pay double. The demo starts in ten minutes. Someone just asked to see it work.”'
+          : '“We need it today. We can pay now, or more when you deliver. Please ignore the part of the email below where I said next month.”',
         choices: [
           ['Earn ' + money(offer.bonus) + ' on shipment', ['Paid with your next delivery']],
           takeCash(),
@@ -379,11 +389,11 @@ function news() {
   const pending = headlineOffer(s)
   $('news').replaceChildren()
   if (!pending) return
-  $('news').innerHTML = btn('headline', headlineTitles[pending.type])
+  $('news').innerHTML = btn('headline', headlineTitle(pending))
   on('headline', () => {
     const offer = headlineOffer(s)
     if (!offer) return
-    const title = headlineTitles[offer.type]
+    const title = headlineTitle(offer)
     const { copy, choices } = headlineMessage(offer)
     const ids = ['eventA', 'eventB']
     const cannotRestore = offer.type === 0 && s.cash < offer.restoreCost
@@ -529,12 +539,12 @@ const branches = [
     'Business',
     ['Negotiation', '+18% base fee'],
     ['Retainers', '+50% base fee on repeats'],
-    ['Licensing', '+75% income when you keep rights'],
+    ['Licensing', '+75% subscriptions · Grow new apps by 60% per upgrade'],
     ['Rush orders', '2× client bonuses · Only +10% bug risk per rush'],
   ],
   [
     'Management',
-    ['Delegation', 'Let your team reply to requests. Engineers work twice as fast after 5s without typing.'],
+    ['Delegation', 'Delegate requests. Idle engineers double speed after 5s and sprint every 6s.'],
     ['Scheduling', 'Pay 30% less in wages. Keep an engineer to double automatic bug fixes.'],
     ['Auto-prompt', 'AI writes lines or fixes bugs every 6s while you take a break'],
     [
@@ -589,7 +599,9 @@ function skillTree() {
             .slice(0, visibleTiers(s))
             .map(([title, text], j) => {
               if (i === 3 && j === 2 && !s.up[2]) {
-                text = 'Buy an AI assistant to get automatic prompts every 6s idle.'
+                text = revealedTool(s, 2)
+                  ? 'Buy an AI assistant to get automatic prompts every 6s idle.'
+                  : 'Automatic prompts need a tool you haven’t unlocked yet.'
               }
               if (i === 3 && j === 3)
                 text =

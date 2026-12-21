@@ -35,9 +35,9 @@ const catalog = [
 const unlock = [
   catalog[0],
   catalog[1],
-  [24, ...catalog[2].slice(6)],
+  [28, 30, ...catalog[2].slice(7)],
   catalog[3].slice(6),
-  [32, 36, 41, 47, 54, 62, 72, 83],
+  [16, 19, 22, 25, 54, 62, 72, 83],
   [3, 6, 9, 13, 22, 32, 42, 52, 62, 72, 82, 92],
   [2, 8, 14, 24, 35, 46, 57, 68, 79, 90],
   [32, 48, 60, 72, 80, 84, 88, 92],
@@ -254,8 +254,9 @@ function promote(s, rank, choice) {
   else s.policy[choice]++
 }
 // One offer per client, stable through reloads and abandonment.
-const terms = ['', 'Launch · +30% fee if bug-free', 'Pilot · Half bug penalties', 'Prestige · 2× quality bonus']
+const terms = ['', 'Launch · +30% fee if bug-free', 'Pilot · Half bug penalties', 'Prestige · 2× quality bonus', 'Express · +55% in first 5s of review']
 function clientTerm(s, id = s.repeatId) {
+  if (id == null && s.job >= 11 && s.job % 6 === 5 && !jobs[s.job]?.finale) return 4
   if (s.job < 16) return 0
   if (id == null) {
     if (jobs[s.job]?.finale || s.job % 3 !== 1) return 0
@@ -451,10 +452,12 @@ function purchase(s, i) {
   return true
 }
 // job is the highest unlocked contract. Repeats never move that frontier.
-function repeatJob(id, target = Math.ceil(jobs[id].target * 0.9)) {
+function repeatJob(id, target = Math.ceil(jobs[id].target * 0.9), career = id) {
   const j = jobs[id]
   return {
     ...j,
+    // Returning clients pay at least a quarter of the current standard rate.
+    fee: Math.max(j.fee, Math.round(0.25 * fee(Math.min(career, jobs.length - 1)))),
     finale: false,
     target,
   }
@@ -464,7 +467,7 @@ const benchmarkJob = (s) => jobs[Math.min(s.job, jobs.length - 1)]
 const activeJob = (s) =>
   s.repeatId == null
     ? (s.agreedTarget ? { ...benchmarkJob(s), target: s.agreedTarget } : benchmarkJob(s))
-    : repeatJob(s.repeatId, s.revisionTarget ?? undefined)
+    : repeatJob(s.repeatId, s.revisionTarget ?? undefined, s.job)
 // Reuse existing work, including on a finale followed by a smaller contract.
 // Save the target at kickoff so unfinished replays keep their agreed scope.
 function revisionSize(s, id) {
@@ -524,11 +527,6 @@ function specialize(s, branch, delta) {
     return false
   s.skills[branch] += delta
   return true
-}
-// Keep the saved order IDs. Only Stars changes approach within a job.
-function delegatedChoice(s) {
-  if (s.orders !== 3) return s.orders
-  return !s.audited && forecast(s, 1).stars > forecast(s).stars ? 1 : 2
 }
 const idleBurst = (s) => burstSize(s) * (s.skills[3] >= 4 ? 2 : 1)
 const releaseHelp = (s) => s.skills[3] >= 2 && s.staff[0] > 0
@@ -805,7 +803,10 @@ function invoice(s, betaStar = false) {
   const { fee, target } = activeJob(s)
   const term = clientTerm(s)
   const cleanBonus = (s.cleanBonus || 0) + (term === 1 ? 0.3 : 0) + 0.06 * s.policy[1]
-  const salesBonus = s.salesBonus ?? salesQuote(s)
+  const quote = s.salesBonus ?? salesQuote(s)
+  // Keeping rights converts half the fixed commission into launch customers.
+  const publishing = s.license && canLicense(s)
+  const salesBonus = publishing ? Math.round(quote / 2) : quote
   const gross = Math.round(
     fee *
       (1 +
@@ -834,19 +835,27 @@ function invoice(s, betaStar = false) {
   const invited = s.repeatId != null && s.returnClient?.id === s.repeatId && previous < cap
   const clientBonus = invited && !s.bugs ? clientFee(s) : 0
   const clientStar = Number(clientBonus > 0 && potential < cap)
-  const stars = Math.max(1, potential + clientStar - Number(s.bugs > 0)) + Number(betaStar)
+  const expressLeft = term === 4 && s.phase === 'review'
+    ? Math.max(0, 5 - (s.reviewSeconds ?? 0)) : 0
+  const expressBonus = expressLeft > 1e-8 ? Math.round(fee * 0.55) : 0
+  // Express clients tolerate a small punch list, but reserve five stars for polish.
+  const minor = s.bugs <= 2 || s.bugs <= target * density(s) * 0.1
+  const forgiven = expressBonus > 0 && s.bugs > 0 && minor && potential < 5
+  const stars = Math.max(1, potential + clientStar - Number(s.bugs > 0 && !forgiven)) + Number(betaStar)
   const bonus = Math.round(
     fee * (term === 3 ? 2 : 1) * ((stars - 1) * 0.1 + (stars >= 5 && s.skills[1] >= 4 ? 0.7 : 0)),
   )
+  // Give small issues a lighter deduction. A normal bug load still costs 65%.
+  const severity = s.job < 3 ? 1 : Math.min(1, 0.4 + 0.6 * fraction, 0.4 + 0.15 * Math.max(0, s.bugs - 2))
   const fullPenalty = Math.min(
-    Math.round(gross * Math.min(0.85, fraction * 0.65)),
+    Math.round(gross * Math.min(0.85, fraction * 0.65 * severity)),
     gross - payroll - (s.job === 0 ? 12 : Math.ceil(fee * 0.1)),
   )
   const penalty = term === 2 ? Math.floor(fullPenalty / 2) : fullPenalty
   const improvement = previous && stars > previous ? Math.round(fee * (s.synergies.royalties ? 0.55 : 0.3)) : 0
   const reviewBonus = s.answer?.bonus ?? 0
   const earned = gross + clientBonus - payroll - penalty + bonus + improvement + salesBonus + reviewBonus
-  const retained = canLicense(s) && s.license ? Math.round(earned * 0.25) : 0
+  const retained = publishing ? Math.round(earned * 0.25) : 0
   const deliveryBonus = s.deliveryBonus ?? 0
 
   return {
@@ -854,6 +863,8 @@ function invoice(s, betaStar = false) {
     found: s.found,
     retained,
     licenseBoost: licenseBoost(s),
+    launchReach: 0.55 + 1.5 * quote / (benchmarkJob(s).fee + 2 * quote),
+    growth: s.skills[2] >= 3 ? 60 : 45,
     gross,
     salesBonus,
     reviewBonus,
@@ -870,7 +881,8 @@ function invoice(s, betaStar = false) {
     potential: potential + clientStar + Number(betaStar),
     improvement,
     deliveryBonus,
-    net: earned - retained + deliveryBonus,
+    expressBonus, expressLeft, forgiven,
+    net: earned - retained + deliveryBonus + expressBonus,
   }
 }
 const canLicense = (s) =>
@@ -886,7 +898,7 @@ function fix(s, work, units, automatic = false) {
   let budget =
     (work / fixCost(s)) *
     (1 +
-      0.12 * s.up[6] +
+      0.2 * s.up[6] +
       0.5 * (s.staff[1] + specialists(s, 1)) +
       s.staff[3] +
       specialists(s, 3))
@@ -1005,6 +1017,7 @@ function tick(s, dt, random) {
     (s.phase === 'review' && !s.bugs)
   )
     return
+  if (s.phase === 'review') s.reviewSeconds = (s.reviewSeconds ?? 0) + dt
   s.seconds += dt
   s.keyCredit = Math.min(2, (s.keyCredit ?? 2) + 2.02 * dt)
   s.coaching = Math.max(0, (s.coaching || 0) - dt)
@@ -1014,10 +1027,8 @@ function tick(s, dt, random) {
   }
   const previous = s.idle
   s.idle += dt
-  const prompt =
-    s.skills[3] >= 3 && Math.floor(s.idle / 6) > Math.floor(previous / 6)
-      ? idleBurst(s)
-      : 0
+  const sprint = s.skills[3] >= 1 && Math.floor(s.idle / 6) > Math.floor(previous / 6)
+  const prompt = sprint && s.skills[3] >= 3 ? idleBurst(s) : 0
   if (s.phase === 'review') {
     const team = (s.staff[3] + specialists(s, 3)) * engineerRate(s) * coachBoost(s)
     const rate = 1.6 * (1 + 0.05 * s.perks[7]) * (releaseHelp(s) ? 2 : 1)
@@ -1034,9 +1045,15 @@ function tick(s, dt, random) {
   const fromTeam = Math.round((lines * teamRate(s)) / (output || 1))
   write(s, Math.min(lines, fromTeam), 'team', random)
   write(s, Math.max(0, lines - fromTeam), 'auto', random)
+  let sprintLines = 0
+  if (sprint && s.staff[0] && s.phase === 'build') {
+    const burst = Math.min(teamRate(s) * 5, activeJob(s).target * 0.08)
+    sprintLines = Math.floor(burst)
+    write(s, sprintLines, 'team', random)
+  }
   if (prompt) write(s, prompt, 'ai', random)
   if (delegated(s) && available(s) && !questionFor(s)) {
-    const choice = delegatedChoice(s)
+    const choice = s.orders
     const { done, bugs, extra } = s
     const { cleanDeal, premium, cleanTip } = options(s)
     decision(s, choice, random)
@@ -1052,6 +1069,7 @@ function tick(s, dt, random) {
           : 0),
     })
   }
+  return sprintLines > 0
 }
 function advanceAway(s, seconds, random) {
   if (!s.up[4] && !s.up[3]) return
@@ -1060,7 +1078,7 @@ function advanceAway(s, seconds, random) {
     tick(s, Math.min(left, 0.5), random)
   }
 }
-const delegated = (s) => s.skills[3] >= 1 && [0, 1, 2, 3].includes(s.orders)
+const delegated = (s) => s.skills[3] >= 1 && [0, 1, 2].includes(s.orders)
 // Pick a brief once per threshold and save the schedule with the project.
 // The three slots stay compatible with speed, quality and revenue policies.
 const briefs = [
@@ -1196,7 +1214,7 @@ function questionFor(s) {
   choices.splice(correct, 0, solution)
   const { fee, target } = activeJob(s)
   const lines = Math.min(target - s.done, Math.ceil(target * 0.12))
-  return { prompt, choices, correct, explanation, lines, reward: Math.round(fee * 0.15) }
+  return { prompt, choices, correct, explanation, lines, reward: Math.round(fee * 0.35) }
 }
 // Match the shop, including saves that already own an upgrade.
 const revealedTool = (s, i) => !!s.up[i] || eligible(s, i)
@@ -1212,7 +1230,7 @@ function options(s) {
   const audited = shippingQuote({ ...clean, audited: true })
   const atCap = audited.stars === base.stars
   const reviewPay = audited.bonus + audited.improvement - base.bonus - base.improvement
-  const cashFloor = Math.round(100 * reviewPay / activeJob(s).fee) + 40
+  const cashFloor = Math.round(100 * reviewPay / activeJob(s).fee) + 60
   return {
     ...brief,
     ...(brief === briefs[4] && !revealedTool(s, 2) ? {
@@ -1228,7 +1246,7 @@ function options(s) {
       ? 0
       : Math.min(0.95, risk(s) * (s.skills[0] >= 2 ? 1 : 1.25)),
     cut: atCap || s.skills[1] >= 3 ? 0 : 8,
-    premium: Math.max(cashFloor, brief.premium) * (s.skills[2] >= 4 ? 2 : 1),
+    premium: Math.max(cashFloor, brief.premium + 20) * (s.skills[2] >= 4 ? 2 : 1),
   }
 }
 function decision(s, i, random = Math.random) {
@@ -1281,6 +1299,11 @@ function forecast(s, option) {
   const { net, stars } = shippingQuote(copy)
   return { net, stars }
 }
+// Only new contracts qualify for milestone payroll.
+function payday(s) {
+  if (s.repeatId != null || (s.job + 1) % 8) return {}
+  return { okr: Math.round(fee(s.job) * 0.8) }
+}
 function ship(s, policy = 0, random = Math.random) {
   if (s.phase !== 'review') return
   const quote = invoice(s)
@@ -1303,9 +1326,8 @@ function ship(s, policy = 0, random = Math.random) {
   }
 
   if (canLicense(s)) s.keepRights = s.license
-  // Payroll sends a small bonus for each new block of eight contracts.
-  report.okr =
-    !report.repeat && (s.job + 1) % 8 === 0 ? Math.round(fee(s.job) * 0.18) : 0
+  const bonus = payday(s)
+  report.okr = bonus.okr ?? 0
   s.cash += report.net + report.okr
   s.lost += report.penalty
   const best = report.repeat ? bestRating(s, report.job) : 0
@@ -1360,6 +1382,7 @@ function ship(s, policy = 0, random = Math.random) {
     bugs: 0,
 
     seconds: 0,
+    reviewSeconds: 0,
     event: 0,
     followUpAt: 0,
     requests: null,
@@ -1396,7 +1419,7 @@ function refreshClient(s) {
   if (options.length) s.returnClient = { id: options[0].id, read: false }
 }
 function repeatPreview(s, id) {
-  const job = repeatJob(id, revisionSize(s, id))
+  const job = repeatJob(id, revisionSize(s, id), s.job)
   const bill = invoice({
     ...s,
     repeatId: id,
@@ -1471,6 +1494,7 @@ function abandon(s) {
     botPart: 0,
     boost: 0,
     seconds: 0,
+    reviewSeconds: 0,
     license: false,
     salesBonus: null,
     agreedTarget: null,
@@ -1520,8 +1544,9 @@ const payrollRate = (s) => s.crew.reduce((n, c) => n + wage(s, c.trait), 0)
 function makeProduct(r) {
   return {
     id: r.job,
-    users: Math.max(10, Math.round((r.gross * r.stars) / 3)),
+    users: Math.max(10, Math.round((r.gross * r.stars * (r.launchReach ?? 1)) / 3)),
     boost: r.licenseBoost ?? 1,
+    growth: r.growth ?? 70,
     age: 0,
     updates: 0,
     outage: false,
@@ -1573,7 +1598,9 @@ function collect(s, now = Date.now()) {
   return payment
 }
 // A campaign can also win back former subscribers.
-const grownUsers = p => Math.max(Math.ceil(p.users * 1.7), Math.ceil(peakUsers(p) / 2))
+// Legacy apps retain their original campaign terms.
+const campaignUsers = p => Math.ceil(p.users * (100 + (p.growth ?? 70)) / 100)
+const grownUsers = p => Math.max(campaignUsers(p), Math.ceil(peakUsers(p) / 2))
 const upkeep = (p) => Math.ceil(jobs[p.id].fee * 0.1)
 function productAction(s, id, action) {
   const p = s.products.find((p) => p.id === id)
@@ -1605,7 +1632,11 @@ function rollHeadline(s, random) {
     2,
     ...(conferenceTrainee(s) ? [3] : []),
   ]
-  const type = types[Math.floor(random() * types.length)]
+  // Reuse the fractional part so the surprise survives a reload and
+  // does not change the random sequence for subsequent contracts.
+  const roll = random() * types.length
+  const type = types[Math.floor(roll)]
+  if (type === 2 && roll % 1 < 0.2) return { type, double: true }
   if (type !== 0) return { type }
   app.outage = true
   return { type, app: app.id }
@@ -1619,7 +1650,7 @@ function headlineBudget(s) {
   )
   const researchPrices = research.flatMap((_, i) => offered(s, i) ? [priceOf(s, i)] : [])
   const upgradePrice = Math.max(0, ...toolPrices, ...researchPrices)
-  const upgradeBudget = Math.min(0.45 * upgradePrice, 5 * contractFee)
+  const upgradeBudget = Math.min(0.55 * upgradePrice, 5 * contractFee)
   return Math.round(Math.max(chapterFloor, upgradeBudget, 2 * perMinute(s)))
 }
 function headlineOffer(s) {
@@ -1641,14 +1672,16 @@ function headlineOffer(s) {
     const product = featureProduct(s)
     if (product) {
       const sponsorFee = Math.round(headlineBudget(s) * 0.7)
-      // A small app can earn the sponsor fee in about eight minutes of added
-      // income. Established apps still at least double their audience.
+      // A feature competes with the cash offer at resale without doubling a
+      // large audience over and over. Subscriptions reward holding the app.
       const netRate = subscriptionRate * (product.boost ?? 1) * (1 - maintenanceRate)
       const deficit = Math.max(0, -portfolioNet(s))
-      const users = Math.max(product.users, Math.ceil((sponsorFee / 8 + deficit) / netRate))
+      const users = Math.max(product.featured ? Math.ceil(product.users * 0.3) : product.users,
+        Math.ceil(sponsorFee / 0.16 + deficit / netRate))
       const gain = rent({ ...product, users: product.users + users }) - rent(product)
       const income = Math.max(0, portfolioNet(s) + gain) - perMinute(s)
-      const cash = Math.max(sponsorFee, 6 * income)
+      const resaleGain = salePrice(s, { ...product, users: product.users + users }) - salePrice(s, product)
+      const cash = Math.max(sponsorFee, 6 * income, resaleGain + income * 3)
       return { type: 1, product, users, income, cash }
     }
   }
@@ -1660,8 +1693,8 @@ function headlineOffer(s) {
     }
   }
   // Old saves may still have an offer whose product or trainee is unavailable.
-  const bonus = headlineBudget(s)
-  return { type: 2, bonus, cash: Math.round(bonus * 0.7) }
+  const bonus = headlineBudget(s) * (event.double ? 2 : 1)
+  return { type: 2, double: !!event.double, bonus, cash: Math.round(bonus * 0.7) }
 }
 function respond(s, choice) {
   const offer = headlineOffer(s)
@@ -1675,6 +1708,7 @@ function respond(s, choice) {
     s.cash += offer.cash
   } else if (offer.type === 1) {
     offer.product.users += offer.users
+    offer.product.featured = true
   } else if (offer.type === 2) {
     s.deliveryBonus = (s.deliveryBonus ?? 0) + offer.bonus
   } else {
@@ -1818,16 +1852,20 @@ function scorecard(s) {
   const licenses = perMinute(s) * 60
   const team = sum(s.crew.map((c) => (c.training ? 40000 : 20000)))
   // Diminishing returns keep an idle cash hoard from dominating the run.
+  // Count each satisfied client once. A clean replay can win them back.
+  const clients = new Set(s.history.filter(r => r.bugs === 0).map(r => r.job))
+  const marketFee = fee(Math.max(0, s.job - 1))
+  const goodwill = (s.job + clients.size) * marketFee * 0.09
   const assets = s.cash + contracts + licenses + team
-  const scale = 20 * fee(Math.max(0, s.job - 1))
-  const base = Math.round(assets * scale / (assets + scale))
+  const scale = 9 * marketFee
+  const base = Math.round(goodwill + assets * scale / (assets + scale))
   const bonus = Math.round((base * completion) / 100)
   const elapsed = Math.floor(s.playSeconds)
-  const pace = s.job ? 2 / (1 + (Math.max(24, elapsed / s.job) / 30) ** 2) : 0
+  const pace = s.job ? 0.22 / (1 + (Math.max(24, elapsed / s.job) / 30) ** 2) : 0
   const speedBonus = Math.round((base + bonus) * pace)
   const averageStack = sum(s.history.map(r => r.stack || 0)) / (s.history.length || 1)
-  const mastery = Math.round((base + bonus + speedBonus) * averageStack * 0.2)
-  const reviewsBonus = Math.round((base + bonus + speedBonus) * 0.004 * s.reviewHits)
+  const mastery = Math.round((base + bonus + speedBonus) * averageStack * 0.025)
+  const reviewsBonus = Math.round((base + bonus + speedBonus) * 0.001 * s.reviewHits)
   // Buyers pay for reach. Only new contracts expand the market.
   // From City Services onward each 16-contract chapter adds one order of magnitude.
   const reach = Math.round(100 * 10 ** Math.max(0, (s.job - 16) / 16)) / 100
@@ -1857,6 +1895,8 @@ if (typeof module !== 'undefined')
   module.exports = {
     questionFor,
     stackBonus,
+    makeProduct,
+    payday,
     scorecard,
     clientTerm,
     promote,
@@ -1890,7 +1930,7 @@ if (typeof module !== 'undefined')
     fixCost,
     toolCredit,
     eligible,
-    delegatedChoice,
+    delegated,
     idleBurst,
     ratingCap, refreshClient,
     advanceAway,

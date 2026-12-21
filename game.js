@@ -128,6 +128,7 @@ try {
   const data = JSON.parse(localStorage.getItem(key))
   if (data) {
     s = { ...initial(), ...data.s }
+    if (s.orders === 3) s.orders = 1 // Retired Stars focus becomes Quality.
     delete s.rules
     delete s.rushFloor
     if (!data.s.version) {
@@ -292,7 +293,7 @@ function notice(text) {
   flashText = text
   expires = Date.now() + 2200
 }
-function outputFeedback(before, bugs, ai) {
+function outputFeedback(before, bugs, ai, sprint = false) {
   const lines = s.total - before,
     added = s.bugs - bugs
   if (lines <= 0) return
@@ -300,7 +301,7 @@ function outputFeedback(before, bugs, ai) {
   p.className = 'pop'
   const gain = document.createElement('b')
   gain.textContent =
-    (s.ai > ai ? 'AI ' : '') +
+    (sprint ? 'Sprint ' : s.ai > ai ? 'AI ' : '') +
     '+' +
     short(lines) +
     (lines === 1 ? ' line' : ' lines')
@@ -547,7 +548,7 @@ function shop() {
           3: '+' + short(passive(next) - passive(s)) + ' lines/sec',
           4: '+' + short(engineerRate(s)) + ' lines/s · ' +
             pc(wage(s, 1)) + '–' + pc(wage(s, 0)) + ' payroll',
-          6: '+12% base fixing power',
+          6: '+20% base fixing power',
         }[i]
     // Compare with the first quote seen for this exact tier, including AI repricing.
     if (Number.isFinite(price) && eligible(s, i) && s.listPrices[i]?.tier !== n)
@@ -715,19 +716,19 @@ function ordersPanel() {
   if (!s.up[4]) return ''
   if (!s.skills[3]) return studioSection('focusPanel', 'Project focus', 'Manual',
     'You answer requests. Unlock Delegation under Management to let your team reply.')
-  const labels = ['Manual', 'Speed', 'Quality', 'Cash', 'Stars']
+  const labels = ['Manual', 'Speed', 'Quality', 'Cash']
   const descriptions = [
     'You choose how to reply.',
     'Finish sooner. Some shortcuts cost money.',
-    'Go for stars and fewer bugs.',
+    'Test for extra stars and fewer bugs.',
     'Take the bonus. Some deals require zero bugs.',
-    'Go for a star. Otherwise take cash.',
   ]
   return studioSection('focusPanel', 'Project focus', labels[s.orders + 1],
     studioSwitch(labels, 'order', s.orders + 1, 'Project focus') +
     '<p>' + descriptions[s.orders + 1] + '</p>' +
     (delegated(s) ? '<button class="small" id="keepReviews">' +
-      (s.keepReviews ? '☑' : '☐') + ' Let me answer coding questions</button>' : ''))
+      '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8l3 3 7-7"/></svg>' +
+      'Let me answer coding questions</button>' : ''))
 }
 
 function modePanel() {
@@ -784,7 +785,7 @@ function studio() {
       }),
   )
   if (s.skills[3])
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < 4; i++)
       on('order' + i, () => {
         s.orders = i - 1
         selectTab(1)
@@ -1140,11 +1141,13 @@ function dashboard() {
   $('bugIcon').parentElement.classList.toggle('debugging', ready && s.bugs > 0)
   $('bugIcon').parentElement.classList.toggle('cleared', ready && !s.bugs)
   if (ready) {
-    $('reviewNote').textContent = s.bugs
-      ? s.bugs === 1 && s.found > 1
-        ? 'Keep typing · last bug'
-        : 'Keep typing to fix bugs'
-      : 'Ready to ship'
+    $('reviewNote').textContent = bill.expressBonus
+      ? (s.bugs ? Math.ceil(bill.expressLeft) + 's · ' : 'Express ') + '+' + money(bill.expressBonus)
+      : s.bugs
+        ? s.bugs === 1 && s.found > 1
+          ? 'Keep typing · last bug'
+          : 'Keep typing to fix bugs'
+        : 'Ready to ship'
     $('reviewShip').textContent = 'Ship ' + money(bill.net)
   }
   $('rate').textContent = passive(s) ? short(passive(s)) + ' auto/s' : ''
@@ -1305,6 +1308,7 @@ function board() {
   )
   $('board').innerHTML =
     '<div class="releaseNews">' +
+    (r.okr ? '<small class="mint">Payroll · +' + money(r.okr) + '</small>' : '') +
     (r.clientBonus ? '<small class="mint">Returning client +' + money(r.clientBonus) + (r.clientStar ? ' · +1★' : '') + '</small>' : '') +
     (r.betaStar ? '<small class="mint">Beta testers +1★</small>' : '') +
     (newPoint && unused(s)
@@ -1441,6 +1445,7 @@ function orderSummary(results = []) {
   )
 }
 function billHtml(r, preview = false) {
+  const clean = preview && r.bugs ? shippingQuote({ ...s, bugs: 0, reviewSeconds: Infinity }) : null
   return (
     '<div class="bill">' +
     (r.betaStar
@@ -1448,10 +1453,13 @@ function billHtml(r, preview = false) {
       : r.betaPossible != null
         ? pair('1 in 3 chance of +1★', '+' + money(r.betaPossible), 'mint')
         : '') +
+    (clean ? pair(r.expressBonus ? 'Clean after deadline' : 'Bug-free',
+      clean.stars + '★ · ' + money(clean.net)) : '') +
+    (r.expressBonus ? pair(r.forgiven ? 'Express · rating kept' : 'Express delivery', '+' + money(r.expressBonus), 'mint') : '') +
     pair('Gross fee', '$' + fmt(r.gross)) +
     (r.reviewBonus ? pair('Code review', '+$' + fmt(r.reviewBonus), 'mint') : '') +
     (r.salesBonus
-      ? pair('Sales bonus', '+$' + fmt(r.salesBonus), 'mint')
+      ? pair(r.retained && r.launchReach ? 'Sales · extra users' : 'Sales bonus', '+$' + fmt(r.salesBonus), 'mint')
       : '') +
     (r.cleanBonus
       ? pair(
@@ -1482,6 +1490,8 @@ function billHtml(r, preview = false) {
     (r.royalties ? pair('Royalties', '+$' + fmt(r.royalties)) : '') +
     (r.deliveryBonus ? pair('Rush delivery bonus', '+$' + fmt(r.deliveryBonus), 'mint') : '') +
     orderSummary(r.orderResults) +
+    (r.okr ? pair('Paid separately by Payroll',
+      '+' + money(r.okr), 'mint') : '') +
     pair('Take home', '<strong>$' + fmt(r.net) + '</strong>', 'net mint') +
     '</div>'
   )
@@ -1512,7 +1522,7 @@ function openShipping() {
       '<div class="invoiceMeta">Invoice · ' +
       short(s.done) +
       ' lines · ' +
-      clock(s.seconds) +
+      (s.bugs && shippingQuote(s).expressBonus ? 'Timer paused' : clock(s.seconds)) +
       '</div><div id="estimate"></div>' +
       (canLicense(s)
         ? '<div class="rightsRow"><button id="terms"></button><span id="deal"></span></div>'
@@ -1526,20 +1536,24 @@ function openShipping() {
   function refreshInvoice() {
     const bill = shippingQuote(s)
     $('estimate').innerHTML = billHtml(
-      { ...bill, orderResults: s.orderResults },
+      { ...bill, ...payday(s), orderResults: s.orderResults },
       true,
     )
     $('ship').textContent = 'Ship · ' + money(bill.net)
     if (!canLicense(s)) return
-    $('terms').title = s.job === jobs.length ? 'Trade 25% of this payout for subscriptions.' :
-      'Trade 25% of this payout for subscriptions. Premium sale offers start after three new releases.'
+    const alternative = shippingQuote({ ...s, license: !s.license })
+    const retained = s.license ? bill : alternative
+    const cash = s.license ? alternative : bill
+    $('terms').title = cash.salesBonus
+      ? 'Keep rights for subscriptions. Half the Sales bonus attracts more users.'
+      : 'Trade 25% of your project pay for subscriptions.'
     $('terms').setAttribute('aria-pressed', String(s.license))
     $('terms').textContent = s.license ? '☑ Keep rights' : '☐ Keep rights'
     $('deal').textContent =
       '−' +
-      money(Math.round((bill.net + bill.retained - bill.deliveryBonus) * 0.25)) +
+      money(cash.net - retained.net) +
       ' now · +' +
-      money(rent(makeProduct(bill))) +
+      money(rent(makeProduct(retained))) +
       '/min'
   }
   if (canLicense(s))
@@ -1574,6 +1588,9 @@ function confirmShipping() {
   } else if (report.stars === 10 && report.earnedStars) {
     beep(784, 0.18)
     beep(1175, 0.3)
+  } else if (report.okr) {
+    beep(659, 0.14)
+    setTimeout(() => beep(988, 0.22), 90)
   } else beep(960, 0.24)
   samples = [[performance.now(), s.total]]
   expires = 0
@@ -1594,8 +1611,8 @@ function promotion(rank) {
       ranks[rank + 1] +
       '</h2><p>' +
       [
-        'Campus IT bought your social network. Your first support ticket is from the dean. He wants to know who made the poll.',
-        'You can now hire developers in Upgrades. HR has issued you a second calendar.',
+        'Campus IT bought your social network. Your first support ticket is from the dean. He wants to know who made the poll. You can now hire developers in Upgrades.',
+        'Choose how you’ll lead your team. HR has issued you a second calendar.',
         'You bought a game studio. Your first dungeon has 12 rooms, 11 skeletons and a battle pass.',
         'The central bank wants your game economist. Bread has cost three gold for 400 years.',
         'The city now runs itself. Someone clicked “Apply to all”. You’re going to space.',
@@ -1879,7 +1896,7 @@ function celebrateMastery() {
 
 function shipmentSurprise(report, random = Math.random) {
   if (s.history.length < 6 || report.bugs) return
-  if (report.stars >= 5 && random() < .08) {
+  if ((report.okr || (report.stars >= 5 && random() < .08)) && !reducedMotion.matches) {
     const dancer = document.createElement('div')
     dancer.className = 'danceBot'
     dancer.setAttribute('aria-hidden', 'true')
@@ -2251,11 +2268,11 @@ setInterval(() => {
     bugs = s.bugs,
     ai = s.ai
   const couldPlan = planning(s)
-  tick(s, dt)
+  const sprint = tick(s, dt)
   if (tab === 3 && !$('apps').hidden && couldPlan !== planning(s)) selectTab(3)
   // Let a manual hit stay visible over the next few background ticks.
   if ($('apps').hidden && (!lateProjectScale(s) || s.idle >= 0.5 || (bugs && !s.bugs))) {
-    outputFeedback(before, bugs, ai)
+    outputFeedback(before, bugs, ai, sprint)
     if (bugs > s.bugs) squash(bugs - s.bugs)
   }
   if (before !== s.total || bugs > s.bugs) flash()
