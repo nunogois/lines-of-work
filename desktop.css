@@ -115,7 +115,8 @@ main .station {
   overscroll-behavior: contain;
   scrollbar-color: #68ae94 #132629;
   scrollbar-width: thin;
-  padding: clamp(8px, 1.6vh, 21px) 2.6%;
+  --panel-inset: clamp(8px, 1.6vh, 21px);
+  padding: var(--panel-inset) 2.6%;
 }
 #projectApp #work {
   display: flex;
@@ -426,7 +427,7 @@ dialog .small {
   }
   #projectApp,
   #apps {
-    padding-block: 7px;
+    --panel-inset: 7px;
   }
   #board p {
     margin-block: 3px;
@@ -1368,6 +1369,9 @@ dialog .small {
 .station:has(#shipping) #monitor { filter: brightness(.62); }
 .branchPicker { display:none; }
 @container (max-width:640px) {
+  /* Keep the initial spacing inside the scrolling content so the picker sticks flush. */
+  #apps:has(> #skills:not([hidden])) { padding-top: 0; }
+  #skills { padding-top: var(--panel-inset); }
   .branchPicker {
     position:sticky;
     top:0;
@@ -1375,7 +1379,7 @@ dialog .small {
     display:flex;
     gap:4px;
     background:#132629;
-    padding:4px 0;
+    padding-block:4px;
   }
   #skills .row h2 { font-size: 1.05em; }
   #skills > p { font-size: 11px; margin: .35em 0; }
@@ -1404,7 +1408,7 @@ dialog .small {
 /* Keep the work surface fixed through coding and patching. */
 #projectApp #work > .row:first-child {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 26%;
+  grid-template-columns: minmax(0, 1fr) max-content;
   flex: none;
 }
 #projectApp #work #project {
@@ -2522,6 +2526,7 @@ dialog .small {
 #modal .entry { border-top: 1px solid #385358; padding: 0; }
 #modal #pastJobs > summary { color: var(--mint); }
 #modal #resetStats { align-self: flex-start; margin: .55em 0; background: transparent; border: 1px solid #915953; color: #ffb79b; }
+#pastJobs .jobDuration { white-space: nowrap; }
 #pastJobs { margin-top: .35em; }
 #modal .statsPanel .row span { font-size: .92em; }
 #modal:has(#howToPlay) p { font-size: 1em; margin: .55em 0; }
@@ -2585,4 +2590,58 @@ dialog .small {
   #board #repeat b {
     font-size: 1em;
   }
+}
+
+/* Let email scale on short laptops, too. Keep dense forms compact there. */
+@media (min-width: 1000px) and (min-height: 600px) {
+  #modal[open]:has(.mailMessage) {
+    font-size: clamp(16px, 2.1vh, 20px);
+  }
+  #modal:has(.mailMessage) p { font-size: inherit; }
+  #modal .mailMessage { line-height: 1.45; }
+  #modal:has(.mailMessage) .small { font-size: .88em; }
+}
+@media (min-width: 1000px) and (min-height: 720px) {
+  #modal:has(.briefHead, #laterClient, #howToPlay, .endingActions) {
+    font-size: clamp(16px, 2.1vh, 20px);
+  }
+  #modal[open]:has(#answer0, #eventA, #pick0) {
+    font-size: clamp(15px, 2vh, 19px);
+    padding: .5em .8em 0;
+  }
+  #modal[open]:has(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions) {
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  #modal[open]:has(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions) :is(p, .choice) {
+    font-size: inherit;
+  }
+  #modal[open]:has(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions) h2 {
+    font-size: 1.14em;
+    line-height: 1.25;
+  }
+  #modal[open]:has(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions) :is(.small, .briefNote, .label, small) {
+    font-size: .88em;
+  }
+  #modal:has(.briefChoices) .briefStats { font-size: clamp(12px, 1.65vh, 16px); }
+  #modal:has(.briefChoices) .briefStats .projectBugs { font-size: inherit; }
+  #modal:has(.briefChoices) .briefHead h2 { margin: 0; }
+  #modal:has(#answer0) .briefProject {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin: .25em 0 0;
+    padding: .25em .5em;
+    gap: .3em;
+  }
+  #modal:has(#answer0) .briefProject .briefStats { margin: 0; }
+  #modal:has(.briefChoices) p { margin: .35em 0 0; line-height: 1.3; }
+  #modal:has(.briefChoices) .briefChoices { gap: .35em; margin-block: .35em; }
+  #modal:has(.briefChoices) .choice { padding: .4em .55em; }
+  #modal:has(.briefChoices) .dialogFoot { padding-block: .32em; }
+}
+@media (min-width: 1000px) and (600px <= height < 720px) {
+  #modal[open]:has(.mailMessage) { padding: .5em 1em 0; }
+  #modal .mailMessage { margin-block: .35em; line-height: 1.35; }
 }

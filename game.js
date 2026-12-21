@@ -2132,7 +2132,7 @@ function statsScreen() {
     (r.repeat ? ' · Replay' : '') + '<small>' + r.stars + '★ · ' + money(r.net) +
     (r.shippedAt ? ' · ' + new Date(r.shippedAt).toLocaleDateString() : '') +
     '</small></summary><p>' + fmt(r.lines ?? jobs[r.job].target) + ' lines · ' +
-    fmt(r.bugs) + (r.bugs === 1 ? ' bug' : ' bugs') + ' · ' + clock(r.seconds) +
+    fmt(r.bugs) + (r.bugs === 1 ? ' bug' : ' bugs') + ' · <span class="jobDuration">' + clock(r.seconds) + '</span>' +
     '</p>' + billHtml(r) + '</details>')
   show(
     '<section class="statsPanel"><div class="row"><h2>Stats</h2><span>Company value <b class="mint">' +
