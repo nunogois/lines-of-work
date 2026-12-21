@@ -1310,7 +1310,7 @@ dialog .small {
   margin: 0;
 }
 #modal:has(#repeatList) {
-  padding: 0 3% 1em;
+  padding-block: 0;
   padding-inline: min(2vw, 4%);
   font: clamp(12px, calc(var(--crt-width) * 0.021), 18px)/1.35 monospace;
 }
