@@ -804,11 +804,7 @@ dialog .small {
 }
 @container (max-width:560px) {
   #board .offers {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
-  }
-  #board #next {
-    grid-column: 1 / -1;
   }
   #board .offers button {
     padding: 5px;
@@ -2581,4 +2577,12 @@ dialog .small {
   #modal:has(#pick0) .dialogFoot .secondary { min-width: 0; padding-inline: 0.6em; }
   #modal:has(#pick0) .choice { grid-template-columns: minmax(0, 1fr) auto; }
   #modal:has(#pick0) .choiceArrow { display: none; }
+}
+@container (max-width: 310px) {
+  #board .offers {
+    grid-auto-rows: auto;
+  }
+  #board #repeat b {
+    font-size: 1em;
+  }
 }
