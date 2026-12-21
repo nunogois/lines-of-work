@@ -306,7 +306,8 @@ dialog[open] {
     radial-gradient(ellipse at center, #1d3437, #112225);
   box-shadow: inset 0 0 18px #0008;
   color: #edffeb;
-  padding: clamp(12px, 2.7vh, 36px) clamp(14px, 3.3vw, 62px);
+  --dialog-inset: clamp(14px, 3.3vw, 62px);
+  padding: clamp(12px, 2.7vh, 36px) var(--dialog-inset);
   scrollbar-width: thin;
   scrollbar-color: var(--mint) #132629;
 }
@@ -397,7 +398,8 @@ dialog .small {
   }
   dialog[open] {
     font-size: 13px;
-    padding: 12px;
+    --dialog-inset: 12px;
+    padding-block: 12px;
   }
   dialog .row {
     flex-wrap: wrap;
@@ -966,8 +968,12 @@ dialog .small {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.6cqw;
 }
+#skills .branches + p {
+  margin: .85em 0 .25em;
+  line-height: 1.4;
+}
 .branches h3 {
-  margin: 0.4em 0;
+  margin: .7em 0 .4em;
   color: #ffcf80;
   text-align: center;
   font-size: 1em;
@@ -1312,7 +1318,7 @@ dialog .small {
 }
 #modal:has(#repeatList) {
   padding-block: 0;
-  padding-inline: min(2vw, 4%);
+  --dialog-inset: clamp(8px, 2vw, 62px);
   font: clamp(12px, calc(var(--crt-width) * 0.021), 18px)/1.35 monospace;
 }
 #modal:has(#repeatList) .row {
@@ -1326,6 +1332,7 @@ dialog .small {
   margin-bottom: 0.6em;
 }
 #repeatList {
+  margin-bottom: .6em;
   display: grid;
   gap: 0.45em;
 }
@@ -1989,7 +1996,8 @@ dialog .small {
 }
 @media (max-width: 520px), (max-height: 520px) {
   #modal:has(.briefHead) {
-    padding: 7px 10px;
+    --dialog-inset: 10px;
+    padding-block: 7px;
   }
   #modal .choice {
     padding: 0.45em 0.55em;
@@ -2491,14 +2499,30 @@ dialog .small {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin-top: auto;
-  padding: .5em 0;
+  /* Extend the bar to the bezel while keeping actions on the content grid. */
+  margin: auto calc(-1 * var(--dialog-inset)) 0;
+  padding: clamp(5px, .8vh, 10px) var(--dialog-inset);
   background: #142a2d;
   border-top: 1px solid #335054;
 }
-#modal .dialogFoot .small {
+#modal[open] .dialogFoot .small {
+  font-family: "Courier New", monospace;
+  font-size: clamp(13px, min(2vh, 1.8vw), 18px);
+  line-height: 1.4;
   min-width: 6.2em;
   padding: .55em .85em;
+}
+@media (max-width: 520px), (max-height: 520px) {
+  #modal[open] .dialogFoot .small {
+    position: relative;
+    font-size: 12px;
+  }
+  /* Use the footer padding as extra tap space without enlarging the button. */
+  #modal .dialogFoot .small::after {
+    content: "";
+    position: absolute;
+    inset: -5px 0;
+  }
 }
 #modal .dialogFoot .secondary {
   color: #e5f4dd;
@@ -2530,10 +2554,20 @@ dialog .small {
 #pastJobs { margin-top: .35em; }
 #modal .statsPanel .row span { font-size: .92em; }
 #modal:has(#howToPlay) p { font-size: 1em; margin: .55em 0; }
-#modal:has(#howToPlay) small { margin-bottom: .65em; }
-#modal:has(.statsPanel) .dialogFoot { justify-content: space-between; }
+#modal:has(#howToPlay) small { margin-block: 1.25em .65em; }
+#modal:has(.statsPanel, #howToPlay) .dialogFoot { justify-content: space-between; }
+#modal:has(.statsPanel, #howToPlay) .dialogFoot .small:first-child { min-width: 8.6em; }
+.dialogFoot a.small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4em;
+  text-decoration: none;
+  box-shadow: 0 2px #0f201e;
+}
 @media (max-width: 520px) {
-  #modal:has(.statsPanel) { padding: .35em .6em 0; }
+  #modal:has(.statsPanel, #howToPlay) { --dialog-inset: .6em; }
+  #modal:has(.statsPanel) { padding-block: .35em 0; }
   .statsPanel h2 { font-size: 1.15em; }
   .statGrid { margin-top: .25em; }
 }
@@ -2556,7 +2590,8 @@ dialog .small {
 
 /* Keep the original offer visible while comparing client replies. */
 #modal[open]:has(#pick0) {
-  padding: 0.6em 0.8em 0;
+  --dialog-inset: .8em;
+  padding-block: .6em 0;
   font-size: clamp(12px, 1.8vh, 16px);
 }
 #modal:has(#pick0) .briefProject {
@@ -2578,7 +2613,7 @@ dialog .small {
 #modal:has(#pick0) .dialogFoot { justify-content: space-between; align-items: center; }
 #modal .briefBaseline .choiceOutcome { flex-direction: row; }
 @media (max-width: 520px) {
-  #modal[open]:has(#pick0) { padding: 0.45em 0.5em 0; }
+  #modal[open]:has(#pick0) { --dialog-inset: .5em; padding-block: .45em 0; }
   #modal:has(#pick0) .dialogFoot .secondary { min-width: 0; padding-inline: 0.6em; }
   #modal:has(#pick0) .choice { grid-template-columns: minmax(0, 1fr) auto; }
   #modal:has(#pick0) .choiceArrow { display: none; }
@@ -2599,7 +2634,6 @@ dialog .small {
   }
   #modal:has(.mailMessage) p { font-size: inherit; }
   #modal .mailMessage { line-height: 1.45; }
-  #modal:has(.mailMessage) .small { font-size: .88em; }
 }
 @media (min-width: 1000px) and (min-height: 720px) {
   #modal:has(.briefHead, #laterClient, #howToPlay, .endingActions) {
@@ -2607,7 +2641,8 @@ dialog .small {
   }
   #modal[open]:has(#answer0, #eventA, #pick0) {
     font-size: clamp(15px, 2vh, 19px);
-    padding: .5em .8em 0;
+    --dialog-inset: .8em;
+    padding-block: .5em 0;
   }
   #modal[open]:has(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions) {
     line-height: 1.45;
@@ -2620,7 +2655,7 @@ dialog .small {
     font-size: 1.14em;
     line-height: 1.25;
   }
-  #modal[open]:has(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions) :is(.small, .briefNote, .label, small) {
+  #modal[open]:has(:where(.briefHead, #pick0, #laterClient, #howToPlay, .endingActions)) :is(.small, .briefNote, .label, small) {
     font-size: .88em;
   }
   #modal:has(.briefChoices) .briefStats { font-size: clamp(12px, 1.65vh, 16px); }
@@ -2639,9 +2674,8 @@ dialog .small {
   #modal:has(.briefChoices) p { margin: .35em 0 0; line-height: 1.3; }
   #modal:has(.briefChoices) .briefChoices { gap: .35em; margin-block: .35em; }
   #modal:has(.briefChoices) .choice { padding: .4em .55em; }
-  #modal:has(.briefChoices) .dialogFoot { padding-block: .32em; }
 }
 @media (min-width: 1000px) and (600px <= height < 720px) {
-  #modal[open]:has(.mailMessage) { padding: .5em 1em 0; }
+  #modal[open]:has(.mailMessage) { --dialog-inset: 1em; padding-block: .5em 0; }
   #modal .mailMessage { margin-block: .35em; line-height: 1.35; }
 }
