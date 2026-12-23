@@ -166,6 +166,14 @@ try {
     }
     s.perks[8] ??= 0
     s.letters = s.letters.filter((m) => m.id !== 'flags' && m.id !== 'profiler')
+    // Specialties are matched by name. Older saves also store rendered mail.
+    for (const member of s.crew) if (member.name === 'Ines') member.name = 'Inês'
+    for (const message of [...s.letters, ...s.callbacks]) {
+      for (const field of ['subject', 'body']) {
+        if (typeof message[field] === 'string')
+          message[field] = message[field].replace(/\bInes\b/g, 'Inês')
+      }
+    }
     delete s.queue
     delete s.autoRepeat
     migrateEndings(s)

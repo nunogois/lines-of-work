@@ -1519,7 +1519,7 @@ const people = [
   'Leo',
   'Zoe',
   'Kai',
-  'Ines',
+  'Inês',
   'Max',
   'Jo',
   'Ash',
