@@ -3,6 +3,7 @@ function showTitle() {
   const title = document.getElementById('titleScreen')
   if (!title.childElementCount) title.innerHTML = titleArt()
   title.hidden = false
+  syncMusic()
   title.focus({ preventScroll: true })
   const inputs = new AbortController()
   const capture = { capture: true, signal: inputs.signal }
@@ -14,6 +15,8 @@ function showTitle() {
     e.stopPropagation()
     inputs.abort()
     title.hidden = true
+    unlockMusic()
+    syncMusic()
   }
   document.addEventListener('click', start, capture)
   document.addEventListener('keydown', start, capture)

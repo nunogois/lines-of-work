@@ -14,19 +14,25 @@ function promotionIcon(i) {
     '" stroke-width="2" aria-hidden="true"><path d="' + paths[i] + '"/></svg>'
 }
 setupDock()
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const systemMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const prefs = { music: 0, musicLast: 55, volumeLast: 100, motion: null, popups: true }
+const reduceMotion = () => prefs.motion ?? systemMotion.matches
 const menu = $('menu')
 document.addEventListener('click', (e) => {
   if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false
 })
-function beep(freq, duration = 0.045) {
-  if (!volume || !window.AudioContext) return
+function ensureAudio() {
   if (!context) {
     context = new AudioContext()
     masterGain = context.createGain()
     masterGain.gain.value = (volume / 100) ** 2
     masterGain.connect(context.destination)
   }
+  if (context.state === 'suspended') context.resume()
+}
+function beep(freq, duration = 0.045) {
+  if (!volume || !window.AudioContext) return
+  ensureAudio()
   const osc = context.createOscillator(),
     gain = context.createGain()
   osc.type = 'triangle'
@@ -187,13 +193,20 @@ try {
     volume = Number.isFinite(data.volume)
       ? Math.max(0, Math.min(100, Math.round(data.volume)))
       : data.sound === false ? 0 : 100
+    prefs.volumeLast = volume || 100
+    for (const id of Object.keys(prefs)) {
+      const value = data.prefs?.[id]
+      if (id === 'motion' || id === 'popups') {
+        if (typeof value === 'boolean') prefs[id] = value
+      } else if (Number.isInteger(value) && value > 0 && value <= 100) prefs[id] = value
+    }
   }
 } catch {
   storageOK = false
 }
 function save() {
   try {
-    localStorage.setItem(key, JSON.stringify({ s, volume, awaySince }))
+    localStorage.setItem(key, JSON.stringify({ s, volume, prefs, awaySince }))
     dirty = false
   } catch {
     storageOK = false
@@ -335,7 +348,7 @@ function squash(count) {
   $('swarm').replaceChildren(burst)
   setTimeout(() => burst.remove(), 550)
   beep(clean ? 1050 : 520, clean ? 0.19 : 0.075)
-  if (reducedMotion.matches) return
+  if (reduceMotion()) return
   const duration = clean ? 470 : 290
   const sprite = badge.querySelector('.beetle')
   sprite.getAnimations().forEach((a) => a.cancel())
@@ -446,7 +459,7 @@ document.addEventListener('keydown', (e) => {
     menu.open = false
     return
   }
-  if (e.target === $('volume')) return
+  if (e.target.type === 'range') return
   if (e.key === 'Escape' && !dialog.open && !$('apps').hidden) {
     home()
     return
@@ -1712,12 +1725,11 @@ function restart(endingLog) {
 function curtainCall(id) {
   const stage = $('curtain')
   const draw = endingScene(stage.getContext('2d'), id)
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   let frame = 0
   function paint() {
     if (!stage.isConnected) return
     draw(frame++)
-    if (!reduced) setTimeout(paint, 155)
+    if (!reduceMotion()) setTimeout(paint, 155)
   }
   paint()
 }
@@ -1886,7 +1898,7 @@ function celebrateMastery() {
   ;[523,659,784,1047,988,1175,1319,1568].forEach((note,i) => setTimeout(() => {
     if (career === s && s.phase !== 'end') beep(note, i === 7 ? .65 : .26)
   }, i * 120))
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (reduceMotion()) return
   const layer = document.createElement('div')
   layer.className = 'confetti'
   layer.setAttribute('aria-hidden','true')
@@ -1904,7 +1916,7 @@ function celebrateMastery() {
 
 function shipmentSurprise(report, random = Math.random) {
   if (s.history.length < 6 || report.bugs) return
-  if ((report.okr || (report.stars >= 5 && random() < .08)) && !reducedMotion.matches) {
+  if ((report.okr || (report.stars >= 5 && random() < .08)) && !reduceMotion()) {
     const dancer = document.createElement('div')
     dancer.className = 'danceBot'
     dancer.setAttribute('aria-hidden', 'true')
@@ -2135,7 +2147,7 @@ function ending(celebrate = false) {
     pair('Bug deductions', '$' + fmt(s.lost)) +
     pair('Final balance', money(s.cash)) +
     '</details><div class="row">' +
-    btn('past', 'Stats', 'secondary') + btn('endHelp', 'Help', 'secondary') + '</div></section>',
+    btn('past', 'Stats', 'secondary') + btn('endSettings', 'Settings', 'secondary') + btn('endHelp', 'Help', 'secondary') + '</div></section>',
   )
   curtainCall(s.ending)
   if (celebrate === true) {
@@ -2154,6 +2166,7 @@ function ending(celebrate = false) {
   on('endingCard', () => showCareerCard(ending))
   on('past', statsScreen)
   on('endHelp', showHelp)
+  on('endSettings', showSettings)
 }
 on('log', statsScreen)
 function closeToGame() {
@@ -2180,11 +2193,9 @@ function statsScreen() {
       '<div><small>' + label + '</small><b>' + value + '</b></div>').join('') +
     '</div></section><details id="pastJobs"><summary>Past jobs (' + fmt(rows.length) + ')</summary>' +
     (rows.join('') || '<p>Your first invoice will appear here.</p>') + '</details>' +
-    btn('resetStats', 'Reset progress', 'secondary') +
     closeBar('ok', btn('historyCard', 'Career card', 'secondary')), true,
   )
   on('historyCard', () => showCareerCard(statsScreen))
-  on('resetStats', askReset)
   closeToGame()
 }
 on('help', showHelp)
@@ -2205,24 +2216,161 @@ function showHelp() {
   )
   closeToGame()
 }
-const slider = $('volume')
-function showVolume() {
-  const value = volume ? volume + '%' : 'Muted'
-  $('volumeValue').textContent = value
-  slider.setAttribute('aria-valuetext', value)
-  slider.style.setProperty('--level', volume + '%')
+// Loop decoded samples on the audio clock so the browser never has to seek
+// or restart the MP3 at the seam. Keep the playhead across mute and tab changes.
+const musicURL = 'night-shift.mp3?v=' + gameVersion
+let musicStarted = false, musicGain, musicSource, musicBuffer, musicLoading, localMusic
+let musicPosition = 0, musicStart = 0
+
+function musicFailed(error) {
+  if (error.name === 'AbortError') return
+  musicStarted = false
+  if (error.name === 'NotAllowedError') return
+  prefs.music = 0
+  if ($('music')) {
+    updateChannel('music')
+    $('musicValue').textContent = 'Unavailable'
+  }
 }
-slider.value = volume
-showVolume()
-slider.addEventListener('input', () => {
-  volume = slider.valueAsNumber
-  if (masterGain) masterGain.gain.value = (volume / 100) ** 2
-  showVolume()
-})
-slider.addEventListener('change', () => {
-  save()
-  beep(600, 0.12)
-})
+function syncMusic() {
+  if (!musicStarted || !prefs.music || document.hidden || !$('titleScreen').hidden) {
+    localMusic?.pause()
+    if (musicSource) {
+      musicPosition = (musicPosition + context.currentTime - musicStart) % musicBuffer.duration
+      musicSource.stop()
+      musicSource = null
+    }
+    return
+  }
+  const gain = (prefs.music / 100) ** 2
+  // Local file previews cannot fetch adjacent files through Web Audio.
+  if (location.protocol === 'file:' || !window.AudioContext) {
+    localMusic ??= new Audio(musicURL)
+    localMusic.loop = true
+    localMusic.volume = gain
+    if (localMusic.paused) localMusic.play().catch(musicFailed)
+    return
+  }
+  ensureAudio()
+  if (!musicBuffer) {
+    if (musicLoading) return
+    musicLoading = fetch(musicURL)
+      .then(response => {
+        if (!response.ok) throw new Error('Music unavailable')
+        return response.arrayBuffer()
+      })
+      .then(bytes => context.decodeAudioData(bytes))
+      .then(buffer => {
+        musicBuffer = buffer
+        musicGain = context.createGain()
+        musicGain.gain.value = 0
+        musicGain.connect(context.destination)
+        syncMusic()
+      })
+      .catch(musicFailed)
+      .finally(() => { musicLoading = null })
+    return
+  }
+  musicGain.gain.setTargetAtTime(gain, context.currentTime, 0.035)
+  if (musicSource) return
+  musicSource = context.createBufferSource()
+  musicSource.buffer = musicBuffer
+  musicSource.loop = true
+  musicSource.connect(musicGain)
+  musicStart = context.currentTime
+  musicSource.start(musicStart, musicPosition)
+}
+function unlockMusic() {
+  if (prefs.music && context?.state === 'suspended') context.resume()
+  if (!prefs.music || musicStarted) return
+  musicStarted = true
+  syncMusic()
+}
+document.addEventListener('click', unlockMusic, true)
+document.addEventListener('keydown', unlockMusic, true)
+document.addEventListener('visibilitychange', syncMusic)
+
+function applyMotion() {
+  document.documentElement.classList.toggle('reducedMotion', reduceMotion())
+  $('motion')?.setAttribute('aria-checked', String(reduceMotion()))
+}
+systemMotion.addEventListener('change', applyMotion)
+applyMotion()
+
+const channels = { music: 'Music', volume: 'Sound effects' }
+function channelValue(id) {
+  return id === 'music' ? prefs.music : volume
+}
+function updateChannel(id) {
+  const value = channelValue(id)
+  const slider = $(id)
+  const label = value ? value + '%' : 'Muted'
+  slider.value = value
+  slider.setAttribute('aria-valuetext', label)
+  slider.style.setProperty('--level', value + '%')
+  $(id + 'Value').textContent = label
+  const toggle = $(id + 'Mute')
+  toggle.setAttribute('aria-label', (value ? 'Mute ' : 'Unmute ') + channels[id].toLowerCase())
+  toggle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' +
+    '<path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/>' +
+    (value ? '<path d="M15 8q4 4 0 8m3-11q7 7 0 14"/>' : '<path d="M16 9l6 6m0-6-6 6"/>') + '</svg>'
+}
+function setChannel(id, value) {
+  if (value) prefs[id + 'Last'] = value
+  if (id === 'music') {
+    prefs.music = value
+    musicStarted = true
+    syncMusic()
+  } else {
+    volume = value
+    if (masterGain) masterGain.gain.value = (volume / 100) ** 2
+  }
+  updateChannel(id)
+}
+function showSettings() {
+  const rows = Object.entries(channels).map(([id, name]) =>
+    '<div class="channel"><button class="speaker" id="' + id + 'Mute"></button>' +
+    '<div><label for="' + id + '">' + name + '</label><span id="' + id + 'Value" aria-hidden="true"></span>' +
+    '<input type="range" min="0" max="100" id="' + id + '"></div></div>').join('')
+  show('<section id="preferences"><h2>Settings</h2>' + rows +
+    '<button role="switch" id="motion">Reduced motion</button>' +
+    '<button role="switch" id="popups">Pop-up messages</button></section>' +
+    closeBar('ok', btn('resetProgress', 'Reset progress', 'secondary')), true)
+  for (const id of Object.keys(channels)) {
+    updateChannel(id)
+    const commit = () => {
+      save()
+      if (id === 'volume') beep(600, 0.12)
+    }
+    $(id).oninput = e => setChannel(id, e.target.valueAsNumber)
+    $(id).onchange = commit
+    $(id + 'Mute').onclick = () => {
+      setChannel(id, channelValue(id) ? 0 : prefs[id + 'Last'])
+      commit()
+    }
+  }
+  function bindSwitch(id, current, change) {
+    const button = $(id)
+    const update = () => button.setAttribute('aria-checked', String(current()))
+    update()
+    button.onclick = () => {
+      change(!current())
+      update()
+      save()
+    }
+  }
+  bindSwitch('motion', reduceMotion, value => {
+    prefs.motion = value
+    applyMotion()
+  })
+  bindSwitch('popups', () => prefs.popups, value => {
+    prefs.popups = value
+    if (!value) for (const card of document.querySelectorAll('.corner')) card.replaceChildren()
+  })
+  on('resetProgress', askReset)
+  closeToGame()
+}
+on('settings', showSettings)
 let prev = performance.now(),
   saved = prev
 setInterval(() => {

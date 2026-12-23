@@ -268,11 +268,11 @@ dialog .primary {
     order: -1;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
-  }
+html.reducedMotion *,
+html.reducedMotion *::before,
+html.reducedMotion *::after {
+  animation: none !important;
+  transition: none !important;
 }
 .choice {
   width: 100%;

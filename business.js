@@ -929,6 +929,7 @@ function achievements() {
 
 // One transient message per corner. A new request replaces an expired one.
 function corner(id, label, subject, action) {
+  if (!prefs.popups) return
   const card = document.createElement(action ? 'button' : 'div')
   if (id === 'requests') {
     const envelope = $('tabs').children[4].querySelector('svg')

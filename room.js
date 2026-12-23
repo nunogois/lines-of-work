@@ -333,7 +333,7 @@ function room() {
   badge.textContent = 'LV ' + String(s.up[0]).padStart(2, '0')
   if (
     s.up[0] > previous &&
-    !matchMedia('(prefers-reduced-motion: reduce)').matches
+    !reduceMotion()
   )
     badge.animate(
       [
