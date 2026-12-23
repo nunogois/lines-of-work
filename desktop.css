@@ -690,6 +690,63 @@ dialog .small {
   background: #a2f5ca;
   box-shadow: 0 6px 12px #0006;
 }
+#menu .volumeControl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  min-width: clamp(150px, 22cqw, 230px);
+  padding: clamp(4px, 1cqw, 10px) 2cqw 0;
+  font: bold clamp(12px, 1.7cqw, 17px) monospace;
+  border-block: 1px solid #15323130;
+}
+#menu .volumeControl label {
+  color: inherit;
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+#volume {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  accent-color: #153231;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+@media (pointer: coarse), (max-width: 680px) {
+  #volume {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 44px;
+    background: transparent;
+    --track: linear-gradient(to right, #153231 var(--level), #eafff5 var(--level));
+  }
+  #volume::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+  #volume::-moz-range-track {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+  #volume::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 24px;
+    height: 24px;
+    margin-top: -8px;
+    border-radius: 50%;
+    background: #153231;
+  }
+  #volume::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 50%;
+    background: #153231;
+  }
+}
 #crt #menu button {
   padding: clamp(6px, 1.5cqw, 16px) 2cqw;
   text-align: left;

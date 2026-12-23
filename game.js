@@ -20,15 +20,20 @@ document.addEventListener('click', (e) => {
   if (!menu.contains(e.target) || e.target.closest('button')) menu.open = false
 })
 function beep(freq, duration = 0.045) {
-  if (!sound || !window.AudioContext) return
-  context ??= new AudioContext()
+  if (!volume || !window.AudioContext) return
+  if (!context) {
+    context = new AudioContext()
+    masterGain = context.createGain()
+    masterGain.gain.value = (volume / 100) ** 2
+    masterGain.connect(context.destination)
+  }
   const osc = context.createOscillator(),
     gain = context.createGain()
   osc.type = 'triangle'
   osc.frequency.value = freq
   gain.gain.value = 0.12
   gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration)
-  osc.connect(gain).connect(context.destination)
+  osc.connect(gain).connect(masterGain)
   osc.start()
   osc.stop(context.currentTime + duration)
 }
@@ -119,7 +124,8 @@ const key = 'linesOfWork2',
   dialog = $('modal')
 let awaySince = 0,
   s = initial(),
-  sound = true,
+  volume = 100,
+  masterGain,
   context,
   tab = 0,
   dirty = false,
@@ -178,14 +184,16 @@ try {
     if (s.leader === 1 && s.done && !s.startRoles)
       s.startRoles = s.crew.map(c => c.role)
     delete s.riskSum
-    sound = data.sound ?? sound
+    volume = Number.isFinite(data.volume)
+      ? Math.max(0, Math.min(100, Math.round(data.volume)))
+      : data.sound === false ? 0 : 100
   }
 } catch {
   storageOK = false
 }
 function save() {
   try {
-    localStorage.setItem(key, JSON.stringify({ s, sound, awaySince }))
+    localStorage.setItem(key, JSON.stringify({ s, volume, awaySince }))
     dirty = false
   } catch {
     storageOK = false
@@ -326,7 +334,7 @@ function squash(count) {
   burst.append(amount)
   $('swarm').replaceChildren(burst)
   setTimeout(() => burst.remove(), 550)
-  if (sound) beep(clean ? 1050 : 520, clean ? 0.19 : 0.075)
+  beep(clean ? 1050 : 520, clean ? 0.19 : 0.075)
   if (reducedMotion.matches) return
   const duration = clean ? 470 : 290
   const sprite = badge.querySelector('.beetle')
@@ -438,6 +446,7 @@ document.addEventListener('keydown', (e) => {
     menu.open = false
     return
   }
+  if (e.target === $('volume')) return
   if (e.key === 'Escape' && !dialog.open && !$('apps').hidden) {
     home()
     return
@@ -1376,7 +1385,6 @@ function board() {
   on('repeat', () => openProject(id))
 }
 function render() {
-  $('sound').textContent = sound ? 'Sound on' : 'Sound off'
   if (s.phase === 'end') return
   $('tabs').children[5].hidden = !s.badges.length
   $('tabs').children[3].hidden = !points(s)
@@ -2197,11 +2205,23 @@ function showHelp() {
   )
   closeToGame()
 }
-on('sound', () => {
-  sound = !sound
-  beep(600)
-  render()
+const slider = $('volume')
+function showVolume() {
+  const value = volume ? volume + '%' : 'Muted'
+  $('volumeValue').textContent = value
+  slider.setAttribute('aria-valuetext', value)
+  slider.style.setProperty('--level', volume + '%')
+}
+slider.value = volume
+showVolume()
+slider.addEventListener('input', () => {
+  volume = slider.valueAsNumber
+  if (masterGain) masterGain.gain.value = (volume / 100) ** 2
+  showVolume()
+})
+slider.addEventListener('change', () => {
   save()
+  beep(600, 0.12)
 })
 let prev = performance.now(),
   saved = prev
